@@ -19,6 +19,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(Player.self) private var player
+    @Environment(Updates.self) private var updates
     @State private var confirm = false
     var body: some View {
         GeometryReader { g in
@@ -40,6 +41,7 @@ struct SettingsView: View {
 
     @ViewBuilder private func options(_ preferences: Preferences) -> some View {
         @Bindable var preferences = preferences
+        @Bindable var updates = updates
         section("Account") {
             HStack(spacing: 12) {
                 ProfilePicture(side: 32)
@@ -55,6 +57,9 @@ struct SettingsView: View {
             option("Video", "When off, Petunia uses much less internet. The sound stays the same.", $preferences.video)
             Divider()
             option("Heart, with Save and Share", "When off, they are still in the menu bar and on the keyboard.", $preferences.heart)
+        }
+        section("Updates") {
+            option("Look for new versions", "Once a day. Nothing is installed until you say so.", $updates.daily)
         }
     }
 

@@ -18,15 +18,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @main struct PetuniaApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var player = Player(engine: WebEngine(), preferences: Preferences())
+    @State private var updates = Updates()
     @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
         let _ = delegate.showMain = { openWindow(id: "main") }
         Window("Petunia", id: "main") {
-            StageView().environment(player)
-                .task { if player.engine?.page.url == nil { player.engine?.start() } }
+            StageView().environment(player).environment(updates)
+                .task {
+                    if player.engine?.page.url == nil { player.engine?.start() }
+                    updates.start()
+                }
         }
         .defaultSize(width: 1210, height: 788).restorationBehavior(.disabled).defaultLaunchBehavior(.presented)
-        .commands { Menus(player: player) { openWindow(id: "main") } }
+        .commands { Menus(player: player, updates: updates) { openWindow(id: "main") } }
     }
 }

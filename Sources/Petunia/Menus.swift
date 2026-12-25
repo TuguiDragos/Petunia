@@ -1,12 +1,13 @@
 import SwiftUI
 
 struct Menus: Commands {
-    let player: Player, open: () -> Void
+    let player: Player, updates: Updates, open: () -> Void
     private var idle: Bool { !player.hasTrack }
     /// Nothing about the song can be changed during an ad.
     private var held: Bool { idle || player.isAd }
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) { Button("Check for Updates…", systemImage: "arrow.down.circle") { updates.check() }.disabled(!updates.canCheck) }
         CommandGroup(replacing: .appSettings) {
             Button("Settings…", systemImage: "gearshape") { open(); player.go(.settings) }.keyboardShortcut(",")
             if player.signedIn == true { Button("Your Profile", systemImage: "person.crop.circle") { open(); player.go(.profile) } }

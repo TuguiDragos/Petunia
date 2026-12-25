@@ -41,6 +41,8 @@ You need a Mac with Apple silicon and macOS Tahoe 26 or later.
 
 I sign every release, and Apple scans it for malicious software before it gets to you. That is what notarized means.
 
+When there is a new version, Petunia tells you, and installs it only if you want it.
+
 ## What you can do with it
 
 Petunia takes YouTube Music out of the browser tab and gives it an app of its own. It works with the Dock, the menu bar
@@ -86,7 +88,9 @@ A few small things that are good to know:
   lyrics database. If you turn off lyrics in Settings, nothing is sent.
 - Covers are kept on your Mac, up to 200 MB, so that they open faster. Sign Out deletes them. The covers of moods and
   genres are kept separately, are not tied to your account, and are renewed when they are more than a week old.
-- Petunia has no analytics. Apart from YouTube Music and the lyrics, it does not send anything anywhere.
+- Once a day, Petunia asks GitHub if there is a new version. It says nothing about you or your Mac, and you can turn this
+  off in Settings.
+- Petunia has no analytics. Apart from these, it does not send anything anywhere.
 
 ## Shortcuts
 
@@ -184,6 +188,17 @@ same account. The page alone was opened in the same engine that Safari uses.
 </details>
 
 <details>
+<summary><strong>How does Petunia update itself?</strong></summary>
+
+<br>
+
+It looks for a new version once a day, or when you choose Petunia > Check for Updates… You see what is new, and nothing
+is installed until you say so. Petunia accepts only updates that I signed. Once a version is published here, nobody can
+change its files, not even me.
+
+</details>
+
+<details>
 <summary><strong>Can I download music with it?</strong></summary>
 
 <br>
@@ -259,7 +274,7 @@ SwiftUI screens.
 - What plays next and what you liked are read from the page. The code for this is in `Bridge.swift`, and it is the part
   most likely to need a fix when YouTube Music changes.
 
-Petunia is a Swift package and uses no other packages.
+Petunia is a Swift package. It uses only one other package, the one that installs its updates.
 
 </details>
 
