@@ -1,0 +1,105 @@
+name: Weekly check
+
+# Every Monday: does Petunia still build, and has YouTube Music changed? It uses no account and plays no music.
+# While the repository is private, runs cost minutes, so only the ones you start by hand do anything.
+on:
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: weekly-check
+
+jobs:
+  start:
+    name: Decide
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      go: ${{ steps.decide.outputs.go }}
+    steps:
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BY_HAND: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          private=$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)
+          if [ "$BY_HAND" = true ] || [ "$private" = false ]; then echo "go=true" >> "$GITHUB_OUTPUT"; fi
+
+  # The oldest system Petunia works on, and the newest one.
+  build:
+    name: Build and test on ${{ matrix.system }}
+    needs: start
+    if: needs.start.outputs.go == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos-26, xcode-27]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      # Pinned to one commit, so nobody can swap it for another version.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift --version
+      - run: swift test
+
+  look:
+    name: Look at YouTube Music
+    needs: start
+    if: needs.start.outputs.go == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      report: ${{ steps.report.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          PETUNIA_WATCH: catalog
+          PETUNIA_REPORT: ${{ runner.temp }}/report.json
+        run: swift test --filter youTubeMusicStillFits
+      - name: Hand over the report
+        id: report
+        if: always()
+        run: |
+          file="$RUNNER_TEMP/report.json"
+          if [ -f "$file" ]; then echo "report=$(base64 < "$file" | tr -d '\n')" >> "$GITHUB_OUTPUT"; fi
+
+  # Only this job can write, and only issues. It never runs anything that comes from YouTube.
+  tell:
+    name: Tell
+    needs: [start, build, look]
+    if: always() && needs.start.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ needs.build.result }}
+          REPORT: ${{ needs.look.outputs.report }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          case $BUILD in success|failure) bash .github/weekly/issue.sh build "$BUILD" ;; esac
+          if [ -n "$REPORT" ]; then
+            printf '%s' "$REPORT" | base64 -d > "$RUNNER_TEMP/report.json"
+            bash .github/weekly/issue.sh catalog "$RUNNER_TEMP/report.json"
+          elif [ "$BUILD" = success ]; then
+            echo "::warning::The look at YouTube Music stopped before it could say anything."
+          fi

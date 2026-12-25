@@ -73,7 +73,7 @@ struct Navigation: WebPage.NavigationDeciding {
     var onLogin: (URL) -> Void = { _ in }
     /// The page is loading again and takes no commands until the next `account` message.
     var onReload: () -> Void = {}
-    private let store = WKWebsiteDataStore.default()
+    private let store: WKWebsiteDataStore
     private let agent: String
     static let home = URL(string: "https://music.youtube.com/")!
 
@@ -94,7 +94,8 @@ struct Navigation: WebPage.NavigationDeciding {
     }
     private func load(_ url: URL) { own = url; onReload(); page.load(url) }
 
-    override init() {
+    init(store: WKWebsiteDataStore = .default()) {
+        self.store = store
         let relay = Relay(), content = WKUserContentController()
         content.addUserScript(WKUserScript(source: Bridge.script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         content.add(relay, contentWorld: .page, name: "petunia")
@@ -171,8 +172,8 @@ struct Navigation: WebPage.NavigationDeciding {
         case "auto": onAuto()
         case "coming": onComing(.init(title: s("title", d), artist: s("artist", d), art: s("art", d)))
         case "moves": onMoves()
-        case "stuck": onStuck()
         case "skip": onSkip(n("way") > 0)
+        case "stuck": onStuck()
         case "still": onStill(Data(base64Encoded: s("jpeg", d)).flatMap(NSImage.init(data:)))
         case "light": if let p = Data(base64Encoded: s("points", d)) { onLight([UInt8](p)) }
         case "account": onAccount(f("signedIn"), s("avatar", d))

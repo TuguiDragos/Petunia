@@ -10,6 +10,6 @@ let package = Package(
             name: "Petunia", dependencies: ["Sparkle"],
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]   // where build.sh puts Sparkle
         ),
-        .testTarget(name: "PetuniaTests", dependencies: ["Petunia"]),
+        .testTarget(name: "PetuniaTests", dependencies: ["Petunia"], exclude: ["youtube.json"]),
     ]
 )

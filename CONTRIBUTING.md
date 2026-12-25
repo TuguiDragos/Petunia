@@ -35,6 +35,18 @@ swift test
 
 The app will be at `build/Petunia.app`.
 
+## The weekly check
+
+Petunia reads YouTube Music, and YouTube Music changes. So every Monday a check opens it as a guest, tries every part that
+Petunia needs, and opens an issue if something has changed. You can run it yourself:
+
+```bash
+PETUNIA_WATCH=catalog swift test --filter youTubeMusicStillFits
+```
+
+Use `play` in place of `catalog` to play a song and its video too, without sound. When a change is fine and Petunia can
+read it, use `learn`. It adds the new names to `youtube.json`, and the check stops telling you about them.
+
 ## Send your change
 
 1. Keep one pull request to one change.
