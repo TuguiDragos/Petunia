@@ -12,8 +12,6 @@ import SwiftUI
 
     func start() {
         guard controller == nil, Self.feed != nil else { return }
-        // Without this, GitHub would leave a cookie and recognize this Mac at every check.
-        HTTPCookieStorage.shared.cookieAcceptPolicy = .never
         let c = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: self, userDriverDelegate: nil)
         c.updater.userAgentString = "Petunia"
         c.updater.httpHeaders = ["Accept-Language": "*"]
@@ -26,6 +24,11 @@ import SwiftUI
     }
     func check() { controller?.checkForUpdates(nil) }
 
+    /// Forgets the cookie GitHub leaves, so that the checks cannot be tied to this Mac.
+    func updater(_ updater: SPUUpdater, mayPerform check: SPUUpdateCheck) throws {
+        let kept = HTTPCookieStorage.shared
+        kept.cookies?.filter { $0.domain.hasSuffix("github.com") }.forEach(kept.deleteCookie)
+    }
     /// Sparkle would take another address from the preferences, where any app can write one.
     nonisolated func feedURLString(for updater: SPUUpdater) -> String? { Self.feed }
     nonisolated func allowedSystemProfileKeys(for updater: SPUUpdater) -> [String]? { [] }

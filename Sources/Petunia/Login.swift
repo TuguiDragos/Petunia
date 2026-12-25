@@ -21,7 +21,11 @@ import WebKit
 
     func run() async {
         page.load(url)
-        guard !isConsent else { return }
+        if isConsent {
+            repeat { try? await Task.sleep(for: .milliseconds(80)) } while page.isLoading && !Task.isCancelled
+            _ = try? await page.callJavaScript(Self.fit)
+            return
+        }
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(400))
             guard !failed, !page.isLoading, let now = page.url, Self.isHandoff(now) else { continue }
@@ -31,6 +35,12 @@ import WebKit
         }
     }
     func retry() { failed = false; retried = false; page.load(Self.address) }
+
+    /// The cookie page of YouTube is long. Drawn a little smaller, its buttons are in view.
+    private static let fit = """
+        const last = [...document.querySelectorAll('form button')].filter(b => b.offsetHeight).at(-1);
+        if (last) document.documentElement.style.zoom = Math.min(1, Math.max(0.7, innerHeight / (last.getBoundingClientRect().bottom + scrollY + 24)));
+        """
 
     /// YouTube sometimes shows an error here although you are signed in.
     nonisolated static func isHandoff(_ url: URL) -> Bool { url.host() == "www.youtube.com" }
@@ -97,7 +107,7 @@ struct LoginSheet: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else { WebView(session.page) }
         }
-        .frame(width: 520, height: 680)
+        .frame(width: session.isConsent ? 820 : 520, height: session.isConsent ? 740 : 680)
         .task { await session.run() }
     }
 }
