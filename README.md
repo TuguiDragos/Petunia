@@ -56,8 +56,9 @@ When there is a new version, Petunia tells you, and installs it only if you want
 
 ## What you can do with it
 
-Petunia takes YouTube Music out of the browser tab and gives it an app of its own. It works with the Dock, the menu bar
-and the Now Playing controls of your Mac, and the music keeps playing after you close the window.
+Petunia takes YouTube Music out of the browser tab and gives it an app of its own. You can control it from the menu bar,
+with the media keys and from Now Playing, and the music keeps playing after you close the window. When you minimize the
+window, the Dock shows the cover of the song.
 
 When you just want to listen, leave the mouse still. After two seconds the buttons step aside and only the song stays
 on the screen. Move the mouse and they come back.
@@ -133,6 +134,9 @@ A few small things that are good to know:
 | ⌘1 to ⌘5 | Move between screens |
 | ⌘N | New playlist |
 | Esc | Leave full screen |
+| ⌘0 | Show the window |
+| ⌘, | Settings |
+| ⌘? | Help |
 
 </details>
 
@@ -162,8 +166,9 @@ Yes. This is how long it took from the click until the songs were on the screen:
 | Liked Music, a long list | 4.5 s | 1.1 s |
 | The library | 0.7 s | 0.6 s |
 
-Both wait for the same answer from YouTube Music. Petunia then has much less to draw. Going back to a page you have
-already seen is instant in both.
+Both wait for the same answer from YouTube Music, so the times depend on your connection. Petunia then has much less to
+draw: once the answer is here, an album or a playlist of 100 songs shows up in about 0.04 s. Going back to a page you
+have already seen is instant in both.
 
 </details>
 
@@ -230,7 +235,8 @@ No. Petunia plays your music from YouTube Music and does not save it.
 <br>
 
 Lyrics come only from YouTube and LRCLIB, a free lyrics database, and some songs are missing from both. Sometimes only
-the words are known, without their timing. Petunia then shows them as plain text.
+the words are known, without their timing. Petunia then shows them as plain text. When only the time of each line is
+known, Petunia estimates when each word is sung.
 
 </details>
 
@@ -239,7 +245,11 @@ the words are known, without their timing. Petunia then shows them as plain text
 
 <br>
 
-Either the song has no clip, or its clip is only a still picture.
+It can be one of these:
+
+- The song has no clip, or its clip is only a still picture.
+- Video is off in Settings.
+- You do not have Premium. YouTube then gives only the version you picked, the song or the clip.
 
 </details>
 
@@ -249,8 +259,9 @@ Either the song has no clip, or its clip is only a still picture.
 <br>
 
 Something could stop working for a while. YouTube Music has no official way for other apps to connect to it, so Petunia
-depends on how its page is built. When that page changes, I may have to fix something here. If you notice it before I
-do, [please tell me](#contributing).
+depends on how its page is built. When that page changes, I may have to fix something here. Every Monday, an automatic
+check looks at YouTube Music and tells me if something has changed. If you notice a problem before I do,
+[please tell me](#contributing).
 
 </details>
 
@@ -283,10 +294,10 @@ swift test
 
 <br>
 
-Petunia opens the page of YouTube Music out of sight, with your account, and draws everything you see with native
-SwiftUI screens.
+Petunia opens the page of YouTube Music out of sight, with your account, and draws its own screens with SwiftUI. The
+moving parts, like the covers in Discover and the disc, use Core Animation.
 
-- The page plays the music, and Petunia controls it through the media features that every browser has.
+- The page plays the music and the video, and Petunia controls it through the media features that every browser has.
 - Petunia asks for your recommendations, albums and playlists over the connection of the page, then draws them itself.
 - What plays next and what you liked are read from the page. The code for this is in `Bridge.swift`, and it is the part
   most likely to need a fix when YouTube Music changes.
