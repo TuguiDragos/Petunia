@@ -441,6 +441,7 @@ func clock(_ seconds: Double) -> String {
     func signOut() {
         reset(); mode = .discover
         coverStore.clear(); ImageLoader.clear(); genreCovers = [:]
+        URLCache.shared.removeAllCachedResponses()   // the lyrics it has looked for
         Task { await engine?.signOut() }
     }
     private func reset() {
