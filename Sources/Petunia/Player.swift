@@ -58,7 +58,13 @@ func clock(_ seconds: Double) -> String {
     private(set) var libraryPages: [LibraryTab: CatalogEntry] = [:]
     var showQueue = false
     /// Up Next closes during ads, so that Skip is always visible.
-    var queueOpen: Bool { showQueue && hasTrack && !isAd }
+    /// First the pages make room for Up Next, then it slides in. The heavy work is done before anything moves.
+    var queueTakesRoom: Bool { showQueue && hasTrack && !isAd }
+    private(set) var queueOpen = false
+    func moveQueue() async {
+        try? await Task.sleep(for: .milliseconds(30))
+        if !Task.isCancelled { withAnimation(.spring(duration: 0.55, bounce: 0.12)) { queueOpen = queueTakesRoom } }
+    }
     /// Keeps the last answer while the next lyrics are looked for, so the screen does not jump.
     private(set) var hasLyrics = false
     /// A song always opens without lyrics. Once they are turned on, they stay until you leave the song.
@@ -696,7 +702,7 @@ func clock(_ seconds: Double) -> String {
         ask("more", e.call, next)
     }
 
-    func toggleQueue() { withAnimation(.spring(duration: 0.55, bounce: 0.12)) { showQueue.toggle() }; refreshQueue() }
+    func toggleQueue() { showQueue.toggle(); refreshQueue() }
     func refreshQueue() {
         if showQueue { engine?.send("queue") }
     }

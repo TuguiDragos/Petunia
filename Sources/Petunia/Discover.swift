@@ -10,6 +10,8 @@ struct DiscoverView: View {
     @State private var slow = false
     @State private var names = NamesOpen.none
     @Environment(\.coverFlying) private var flying
+    @Environment(\.docked) private var docked
+    private static let foot: CGFloat = 138   // the space for the player
 
     private var shelf: CatalogSection? { player.shelves.first { $0.id == shelfID } ?? player.shelves.first }
 
@@ -69,35 +71,39 @@ struct DiscoverView: View {
         let shelf = player.opened ? shelf : nil, items = shelf?.items ?? []
         let item = items.first { $0.id == focused } ?? (items.isEmpty ? nil : items[items.count / 2])
         return VStack(spacing: 0) {
-            Chips(items: player.shelves, title: \.title, selected: { $0.id == picked }, centered: true, names: names, more: player.moreShelves) { picked = $0.id }
-                .frame(maxWidth: 1040).padding(.horizontal, margin).padding(.top, 72).allowsHitTesting(names == .all)
+            ShelfNames(shelves: player.shelves, picked: picked, names: names, more: player.moreShelves, taken: player.queueOpen ? Dock.queue : 0, margin: margin) { picked = $0 }
+                .padding(.top, 72).allowsHitTesting(names == .all)
             Spacer(minLength: 10)
-            ZStack {
-                if let shelf {
-                    // A cover that is flying is hidden here, so it is seen only once.
-                    Deck(items: items, start: items.count / 2, lifted: flying && (player.carded || !player.mode.isStage) && item?.art == player.artURL, lands: player.carded) { i in if items.indices.contains(i) { focused = items[i].id } } onChosen: { i in
-                        let item = items[i]   // songs have no page of their own
-                        item.open.isEmpty ? player.launch(item, palette) : player.open(item)
+            VStack(spacing: 0) {
+                ZStack {
+                    if let shelf {
+                        // A cover that is flying is hidden here, so it is seen only once.
+                        Deck(items: items, start: items.count / 2, lifted: flying && (player.carded || !player.mode.isStage) && item?.art == player.artURL, lands: player.carded, beside: player.queueOpen) { i in if items.indices.contains(i) { focused = items[i].id } } onChosen: { i in
+                            let item = items[i]   // songs have no page of their own
+                            item.open.isEmpty ? player.launch(item, palette) : player.open(item)
+                        }
+                        .id(shelf.id).transition(.after)
+                        GeometryReader { g in
+                            let side = DeckView.side(g.size.height)
+                            Color.clear.frame(width: side, height: side).coverSpot(.deck, radius: DeckView.corner(side)).position(x: g.size.width / 2, y: g.size.height / 2)
+                        }
+                        .allowsHitTesting(false)
+                    } else {
+                        Bloom().padding(.vertical, 40).transition(.scale(scale: 0.5).combined(with: .opacity))
                     }
-                    .id(shelf.id).transition(.after)
-                    GeometryReader { g in
-                        let side = DeckView.side(g.size.height)
-                        Color.clear.frame(width: side, height: side).coverSpot(.deck, radius: DeckView.corner(side)).position(x: g.size.width / 2, y: g.size.height / 2)
-                    }
-                    .allowsHitTesting(false)
-                } else {
-                    Bloom().padding(.vertical, 40).transition(.scale(scale: 0.5).combined(with: .opacity))
                 }
+                .frame(minHeight: 200, maxHeight: 400)
+                VStack(spacing: 4) {
+                    // Always the same height, so the covers never change size.
+                    ZStack { Glide(Text(item?.title ?? " ").font(.system(size: 34, weight: .bold)).fontWidth(.expanded)).id(item?.title).transition(.after) }.frame(maxWidth: 660).frame(height: 42)
+                    ZStack { Glide(Text(item?.subtitle ?? " ").font(.title3).foregroundStyle(.white.opacity(0.75))).id(item?.subtitle).transition(.after) }.frame(maxWidth: 660).frame(height: 24)
+                }
+                .animation(.smooth(duration: 0.28), value: item?.id).padding(.horizontal, 60).padding(.top, 24)
             }
-            .frame(minHeight: 200, maxHeight: 400)
-            VStack(spacing: 4) {
-                // Always the same height, so the covers never change size.
-                ZStack { Glide(Text(item?.title ?? " ").font(.system(size: 34, weight: .bold)).fontWidth(.expanded)).id(item?.title).transition(.after) }.frame(maxWidth: 660).frame(height: 42)
-                ZStack { Glide(Text(item?.subtitle ?? " ").font(.title3).foregroundStyle(.white.opacity(0.75))).id(item?.subtitle).transition(.after) }.frame(maxWidth: 660).frame(height: 24)
-            }
-            .animation(.smooth(duration: 0.28), value: item?.id).padding(.horizontal, 60).padding(.top, 24)
+            .offset(y: docked ? 0 : Self.foot / 2).animation(.rise, value: docked)   // in the middle until the player comes
+            .offset(x: player.queueOpen ? -Dock.queue / 2 : 0)
             Spacer(minLength: 10)
-            Color.clear.frame(height: 138)   // room for the player, even before it shows up
+            Color.clear.frame(height: Self.foot)   // always there, so the covers never change size
         }
         .onChange(of: item?.art) { if item?.art != player.artURL { player.leaveCard() } }
         .task(id: item?.art) {

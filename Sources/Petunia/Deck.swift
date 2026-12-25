@@ -10,6 +10,7 @@ struct Deck: NSViewRepresentable {
     let lifted: Bool
     /// It comes back by itself, so it does not fade in.
     let lands: Bool
+    let beside: Bool
     let onShown: (Int) -> Void
     let onChosen: (Int) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -23,6 +24,7 @@ struct Deck: NSViewRepresentable {
         view.update(items)
         view.lands = lands
         view.lifted = lifted
+        view.beside = beside
     }
 }
 
@@ -31,7 +33,7 @@ final class DeckView: NSView {
     var reduceMotion = false
 
     private var items: [CatalogItem]
-    private let stage = CALayer()
+    private let stage = CALayer(), veil = CAGradientLayer()
     private var cards: [Int: DeckCard] = [:]
     private var motion: DeckMotion
     /// From 0, all covers in a pile, to 1, fully open.
@@ -52,6 +54,7 @@ final class DeckView: NSView {
         layerContentsRedrawPolicy = .never
         layer?.masksToBounds = false
         layer?.addSublayer(stage)
+        (veil.startPoint, veil.endPoint, veil.colors, veil.locations) = (CGPoint(x: 0, y: 0.5), CGPoint(x: 1, y: 0.5), [CGColor.black, CGColor.clear], [1.04, 1.1])
         setAccessibilityElement(true)
         setAccessibilityRole(.slider)
         setAccessibilityLabel("Albums")
@@ -106,8 +109,22 @@ final class DeckView: NSView {
         perspective.m34 = -1 / DeckLayout(side: side).depth
         stage.sublayerTransform = perspective
         for card in cards.values { card.size(side) }
+        veil.frame = bounds.insetBy(dx: 0, dy: -120)   // the shadows are taller than the covers
         CATransaction.commit()
+        fade(over: 0)
         show()
+    }
+    /// With Up Next open, the covers on the right fade out before it.
+    var beside = false { didSet { if beside != oldValue { fade(over: 0.45) } } }
+    private func fade(over time: Double) {
+        guard bounds.width > 0, beside || layer?.mask != nil else { return }
+        let end = beside ? 1 - (SongLayout.queue - Dock.queue / 2 + 14) / bounds.width : 1.1
+        CATransaction.begin(); CATransaction.setAnimationDuration(time); CATransaction.setDisableActions(time == 0)
+        if !beside { CATransaction.setCompletionBlock { [weak self] in if let self, !self.beside { self.layer?.mask = nil } } }
+        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+        veil.locations = [NSNumber(value: end - 70 / bounds.width), NSNumber(value: end)]
+        layer?.mask = veil
+        CATransaction.commit()
     }
 
     func go(to index: Int) {

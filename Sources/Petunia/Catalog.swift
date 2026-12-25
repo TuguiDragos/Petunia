@@ -90,6 +90,15 @@ enum LibraryTab: String, CaseIterable, Identifiable {
     /// Subscriptions share a page with Artists.
     var place: LibraryTab { self == .subscriptions ? .artists : self }
     static let bar: [LibraryTab] = [.all, .playlists, .songs, .albums, .artists]
+    var empty: EmptyNote {
+        switch self {
+        case .all: .init("Your library is empty", "What you save on YouTube Music shows up here.")
+        case .playlists: .init("No playlists yet", "Make your first one with New Playlist.")
+        case .songs, .albums: .init("No \(self) yet", "What you save on YouTube Music shows up here.")
+        case .artists: .init("No artists yet", "They come from the songs in your library.")
+        case .subscriptions: .init("No subscriptions yet", "The artists you subscribe to show up here.")
+        }
+    }
 }
 
 /// An open page. Its content stays here, so going back is instant.

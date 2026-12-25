@@ -372,6 +372,8 @@ private struct ClipActions: View {
 struct Dock: View {
     nonisolated static let most: CGFloat = 1180, side: CGFloat = 36, foot: CGFloat = 26
     nonisolated static func end(queue: Bool) -> CGFloat { queue ? SongLayout.queue + 16 : side }
+    /// How much narrower a page gets with Up Next open. Its middle stays above the play button.
+    nonisolated static let queue = end(queue: true) - side
     nonisolated static func span(_ width: CGFloat, queue: Bool) -> (start: CGFloat, end: CGFloat, middle: CGFloat) {
         let room = width - side - end(queue: queue), wide = min(room, most), start = side + (room - wide) / 2
         return (start, start + wide, start + wide / 2)

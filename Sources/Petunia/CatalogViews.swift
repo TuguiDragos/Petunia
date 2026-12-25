@@ -77,17 +77,24 @@ private struct NamePlaces: PreferenceKey {
 private extension View {
     func placed(_ id: some Hashable) -> some View { anchorPreference(key: NamePlaces.self, value: .bounds) { [AnyHashable(id): $0] } }
     /// A light that slides to the picked name. `dark` is the same row in dark letters, seen only under the light.
-    func lit(_ picked: (some Hashable)?, names: NamesOpen = .all, first: CGRect = .zero, @ViewBuilder dark: @escaping () -> some View) -> some View {
+    func lit(_ picked: (some Hashable)?, names: NamesOpen = .all, first: CGRect = .zero, way: CGFloat = 0, shows: Bool = true, @ViewBuilder dark: @escaping () -> some View) -> some View {
         overlayPreferenceValue(NamePlaces.self) { places in
             GeometryReader { g in
                 if let picked, let r = places[AnyHashable(picked)].map({ g[$0] }) {
                     dark().frame(width: g.size.width, height: g.size.height).background(Color(white: 0.93))
-                        .mask(alignment: .topLeading) { Capsule().frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY) }
-                        .animation(.spring(duration: 0.45, bounce: 0.14), value: picked).modifier(Fan(names: names, first: first, light: r))
+                        .mask(alignment: .topLeading) { Capsule().frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY).animation(.turn, value: picked).animation(.fits) { $0.opacity(shows ? 1 : 0) } }.modifier(Fan(names: names, first: first, way: way, light: r)).geometryGroup()
                 }
             }
             .allowsHitTesting(false).accessibilityHidden(true)
         }
+    }
+}
+
+private struct Glow: ViewModifier {
+    @State private var hover = false
+    func body(content: Content) -> some View {
+        content.background(.white.opacity(hover ? 0.2 : 0.1), in: .capsule).contentShape(.capsule)
+            .onHover { h in withAnimation(.smooth(duration: h ? 0.15 : 0.4)) { hover = h } }
     }
 }
 
@@ -96,28 +103,27 @@ enum NamesOpen { case none, one, all }
 
 /// The names open like the covers: one shows up in the middle and the others come out from its edges.
 private struct Fan: ViewModifier {
-    let names: NamesOpen, first: CGRect
+    let names: NamesOpen, first: CGRect, way: CGFloat   // how far the first name is from the middle
     var light: CGRect?   // used for the light: the name under it. It lights up after that name has stopped
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func body(content: Content) -> some View {
-        let up = names != .none, out = names == .all, first = first, light = light, still = reduceMotion
+        let up = names != .none, out = names == .all, first = first, light = light, way = way, still = reduceMotion
         // Changes further down also move what is above them, so the order of these matters.
         content
             .scaleEffect(up || still ? 1 : 0.6)
             .animation(.spring(duration: 0.5, bounce: 0.22), value: up)
             .visualEffect { c, g in
-                let n = Name(g, first, light), at = out || still
+                let n = Place(g, first, light, way), at = out || still
                 return c.scaleEffect(n.side == 0 || at ? 1 : 0.04, anchor: n.edge).offset(x: at ? 0 : n.way)
             }
             .animation(.smooth(duration: 0.84), value: out)
-            .visualEffect { c, g in c.opacity((light == nil && Name(g, first, nil).side == 0 ? up : out) ? 1 : 0) }
+            .visualEffect { c, g in c.opacity((light == nil && Place(g, first, nil, way).side == 0 ? up : out) ? 1 : 0) }
             .animation(.smooth(duration: 0.25), value: up).animation(.smooth(duration: 0.35).delay(light == nil ? 0.03 : 0.55), value: out)
     }
-    private struct Name {
+    private struct Place {
         let side: Int, way: CGFloat, edge: UnitPoint
-        nonisolated init(_ g: GeometryProxy, _ first: CGRect, _ light: CGRect?) {
-            let r = light ?? g.frame(in: .named(Fan.row)), seen = g.bounds(of: .scrollView)?.midX ?? 0
-            let middle = (light == nil ? r.minX : 0) + seen - first.midX
+        nonisolated init(_ g: GeometryProxy, _ first: CGRect, _ light: CGRect?, _ middle: CGFloat) {
+            let r = light ?? g.frame(in: .named(Fan.row))
             side = r.minX > first.minX + 1 ? 1 : r.minX < first.minX - 1 ? -1 : 0
             way = middle + (side > 0 ? first.maxX - r.minX : side < 0 ? first.minX - r.maxX : 0)
             let x = side > 0 ? r.minX : side < 0 ? r.maxX : r.midX
@@ -125,10 +131,6 @@ private struct Fan: ViewModifier {
         }
     }
     nonisolated static let row = "names"
-    nonisolated static func middle(_ g: GeometryProxy) -> CGRect? {
-        guard let seen = g.bounds(of: .scrollView), abs(seen.midX - g.size.width / 2) <= g.size.width / 2 + 4 else { return nil }
-        return g.frame(in: .named(row))
-    }
 }
 
 extension NSScroller {
@@ -140,50 +142,194 @@ struct Chips<T: Identifiable>: View where T.ID: Sendable {
     let items: [T]
     let title: (T) -> String, selected: (T) -> Bool
     var centered = false
-    var names = NamesOpen.all
-    /// More names are coming. They are added at the end, so no name moves.
-    var more = false
     let tap: (T) -> Void
     @State private var position = ScrollPosition(edge: .leading)
     @State private var room = 0.0
     @State private var row = SideRow()
-    @State private var first = CGRect.zero
-    private var overflows: Bool { more || row.width > room + 1 }
+    private var overflows: Bool { row.width > room + 1 }
 
     var body: some View {
         HStack(spacing: 6) {
-            if overflows { ArrowButton(title: "Previous", symbol: "chevron.left") { move(to: row.x - row.window * 0.7) }.disabled(row.x < 1).opacity(names == .all ? 1 : 0).animation(.smooth(duration: 0.3).delay(0.4), value: names) }
+            if overflows { ArrowButton(title: "Previous", symbol: "chevron.left") { move(-1) }.leaves(row.x < 1) }
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(items) { i in
-                        Button { tap(i); withAnimation(.smooth) { position.scrollTo(id: i.id, anchor: .center) } } label: {
-                            name(i).foregroundStyle(.white).background(.white.opacity(0.1), in: .capsule).contentShape(.capsule)
-                        }
-                        .buttonStyle(PressStyle()).accessibilityAddTraits(selected(i) ? .isSelected : []).modifier(Fan(names: names, first: first)).placed(i.id).transition(.opacity)
-                            .onGeometryChange(for: CGRect?.self) { Fan.middle($0) } action: { if let r = $0, names == .none { first = r } }
+                        Button { tap(i); withAnimation(.turn) { position.scrollTo(id: i.id, anchor: .center) } } label: { Name(title: title(i)).foregroundStyle(.white).modifier(Glow()) }
+                            .buttonStyle(PressStyle()).accessibilityAddTraits(selected(i) ? .isSelected : []).placed(i.id).transition(.opacity)
                     }
                 }
                 .scrollTargetLayout()
-                .coordinateSpace(.named(Fan.row))
-                .lit(items.first(where: selected)?.id, names: names, first: first) { HStack(spacing: 8) { ForEach(items) { name($0).foregroundStyle(.black) } } }
+                .lit(items.first(where: selected)?.id) { HStack(spacing: 8) { ForEach(items) { Name(title: title($0)).foregroundStyle(.black) } } }
                 .frame(minWidth: centered && !overflows ? room : 0)
             }
             .pulled($position, $row)
             .mask {
                 HStack(spacing: 0) {
-                    LinearGradient(colors: [row.x > 1 ? .clear : .black, .black], startPoint: .leading, endPoint: .trailing).frame(width: 28)
+                    LinearGradient(colors: [.black.opacity(1 - row.x / 28), .black], startPoint: .leading, endPoint: .trailing).frame(width: 28)
                     Color.black
-                    LinearGradient(colors: [.black, row.x < row.end - 1 ? .clear : .black], startPoint: .leading, endPoint: .trailing).frame(width: 28)
+                    LinearGradient(colors: [.black, .black.opacity(1 - (row.end - row.x) / 28)], startPoint: .leading, endPoint: .trailing).frame(width: 28)
                 }
             }
             .overlay { if overflows { Wheel { position.scrollTo(x: min(max(row.x - $0, 0), row.end)) } } }
-            if overflows { ArrowButton(title: "Next", symbol: "chevron.right") { move(to: row.x + row.window * 0.7) }.disabled(row.x > row.end - 1).opacity(names == .all ? 1 : 0).animation(.smooth(duration: 0.3).delay(0.4), value: names) }
+            if overflows { ArrowButton(title: "Next", symbol: "chevron.right") { move(1) }.leaves(row.x > row.end - 1) }
         }
         .frame(height: 32).frame(maxWidth: .infinity)
         .onGeometryChange(for: Double.self) { $0.size.width } action: { room = $0 }
     }
-    private func name(_ i: T) -> some View { Text(title(i)).fontWeight(.medium).lineLimit(1).padding(.horizontal, 14).frame(height: 32) }
-    private func move(to x: Double) { withAnimation(.smooth) { position.scrollTo(x: min(max(x, 0), row.end)) } }
+    private func move(_ way: Double) { withAnimation(.smooth) { position.scrollTo(x: min(max(row.x + way * row.window * 0.7, 0), row.end)) } }
+}
+
+private struct Name: View {
+    let title: String
+    var body: some View { Text(title).fontWeight(.medium).lineLimit(1).padding(.horizontal, 14).frame(height: 32) }
+}
+
+/// The names above the covers in Discover. You only see whole names, in the middle, with an arrow on each side.
+struct ShelfNames: View {
+    let shelves: [CatalogSection], picked: Int, names: NamesOpen
+    let more: Bool   // more names are coming
+    let taken: CGFloat, margin: CGFloat   // the space for Up Next, and the space at the sides
+    let pick: (Int) -> Void
+    @State private var room = 0.0
+    @State private var places: [Int: CGRect] = [:]
+    @State private var start = 0
+    @State private var held = false
+    @State private var pulled = 0.0   // how far the hand has moved the row
+    @State private var dragged = 0.0
+    @State private var now = Slide.Now()
+    private static let arrow: CGFloat = 34
+
+    private var center: Double { (room - taken) / 2 }
+    private var most: Double { max(min(room - taken - 2 * margin, 1040) - 2 * Self.arrow, 0) }
+
+    var body: some View {
+        let here = group(from: start), home = rest(here), at = home + pulled, shown = held ? whole(at: at) : here
+        let middle = center - home, first: CGRect = shown.map(place).first { $0.minX - 4 <= middle && middle <= $0.maxX + 4 } ?? .zero
+        let half = held ? most / 2 : (place(here.upperBound).maxX - place(here.lowerBound).minX) / 2, out = names == .all
+        let chosen = shelves.firstIndex { $0.id == picked }
+        HStack(spacing: 8) {
+            ForEach(Array(shelves.enumerated()), id: \.element.id) { n, s in
+                let fits = shown.contains(n)
+                Button { pick(s.id); bring(n) } label: { Name(title: s.title).foregroundStyle(.white).modifier(Glow()) }
+                    .buttonStyle(PressStyle()).accessibilityAddTraits(s.id == picked ? .isSelected : [])
+                    .modifier(Fan(names: names, first: first, way: middle - first.midX)).placed(s.id)
+                    .animation(.fits) { $0.opacity(fits ? 1 : 0) }.allowsHitTesting(fits).accessibilityHidden(!fits)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Fan.row)) } action: { places[n] = $0 }
+                    .geometryGroup()   // without this, a name that fades or is pressed would move on its own
+            }
+        }
+        .fixedSize().coordinateSpace(.named(Fan.row))
+        .lit(picked, names: names, first: first, way: middle - first.midX, shows: chosen.map(shown.contains) == true) { HStack(spacing: 8) { ForEach(shelves) { Name(title: $0.title).foregroundStyle(.black) } } }
+        .modifier(Slide(x: at, now: now))
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).frame(height: 32)
+        .overlay(alignment: .leading) {
+            // The arrows move together with the names.
+            ZStack(alignment: .leading) {
+                ArrowButton(title: "Previous", symbol: "chevron.left") { turn(-1) }.leaves(shown.lowerBound == 0).geometryGroup().offset(x: out ? center - half - Self.arrow : center - 14)
+                ArrowButton(title: "Next", symbol: "chevron.right") { turn(1) }.leaves(shown.upperBound >= shelves.count - 1 && !more).geometryGroup().offset(x: out ? center + half + Self.arrow - 28 : center - 14)
+            }
+            .animation(.smooth(duration: 0.84), value: out).animation(.smooth(duration: 0.35)) { $0.opacity(out ? 1 : 0) }
+        }
+        .overlay { Hand(moved: pull, left: letGo, notch: step) }
+        .highPriorityGesture(DragGesture(minimumDistance: 4)
+            .onChanged { pull($0.translation.width - dragged); dragged = $0.translation.width }
+            .onEnded { dragged = 0; letGo($0.velocity.width) })
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { room = $0 }
+    }
+
+    private func place(_ n: Int) -> CGRect { places[n] ?? .zero }
+    private func fit(_ a: Int, _ b: Int) -> Bool { place(b).maxX - place(a).minX <= most }
+    /// As many whole names as fit, starting with this one. If there is space left, it adds names from before it.
+    private func group(from: Int) -> ClosedRange<Int> {
+        let last = shelves.count - 1
+        guard last >= 0 else { return 0...0 }
+        var a = min(max(from, 0), last), b = a
+        while b < last, fit(a, b + 1) { b += 1 }
+        while a > 0, fit(a - 1, b) { a -= 1 }
+        return a...b
+    }
+    private func rest(_ g: ClosedRange<Int>) -> Double { center - (place(g.lowerBound).minX + place(g.upperBound).maxX) / 2 }
+    private var groups: [ClosedRange<Int>] { shelves.indices.map(group).reduce(into: []) { if $0.last != $1 { $0.append($1) } } }
+    /// The names you see whole while you drag the row.
+    private func whole(at x: Double) -> ClosedRange<Int> {
+        let fit = shelves.indices.filter { place($0).minX + x > center - most / 2 - 1 && place($0).maxX + x < center + most / 2 + 1 }
+        return fit.first.map { $0...(fit.last ?? $0) } ?? group(from: start)
+    }
+
+    private func go(to g: ClosedRange<Int>?, _ animation: Animation = .turn) {
+        guard let g else { return }
+        withAnimation(animation) { (start, pulled, held) = (g.lowerBound, 0, false) }
+    }
+    private func turn(_ way: Int) {
+        let here = group(from: start), all = groups
+        go(to: way > 0 ? all.first { $0.lowerBound > here.upperBound } ?? all.last : all.first { $0.upperBound >= here.lowerBound - 1 })
+    }
+    private func step(_ way: Int) {
+        let here = group(from: start), all = groups
+        go(to: way > 0 ? all.first { $0.lowerBound > here.lowerBound } : all.last { $0.lowerBound < here.lowerBound })
+    }
+    /// The name you click comes close to the middle.
+    private func bring(_ n: Int) { go(to: groups.filter { $0.contains(n) }.min { abs(rest($0) + place(n).midX - center) < abs(rest($1) + place(n).midX - center) }) }
+
+    private func pull(_ way: Double) {
+        if !held { withAnimation(.fits) { held = true } }
+        // Starts from where you see the row now, even if it is still moving. Past the ends it moves less.
+        let past = groups.first.map { now.x > rest($0) && way > 0 } == true || groups.last.map { now.x < rest($0) && way < 0 } == true
+        now.x += past ? way * 0.35 : way
+        var still = Transaction(); still.disablesAnimations = true
+        withTransaction(still) { pulled = now.x - rest(group(from: start)) }
+    }
+    /// The row keeps the speed of your hand and stops with whole names in the middle.
+    private func letGo(_ speed: Double) {
+        guard held else { return }
+        let x = now.x, there = x + speed * 0.2
+        guard let g = groups.min(by: { abs(rest($0) - there) < abs(rest($1) - there) }) else { return }
+        let way = rest(g) - x
+        go(to: g, .interpolatingSpring(duration: 0.45, bounce: 0, initialVelocity: abs(way) < 1 ? 0 : min(max(speed / way, -6), 12)))
+    }
+}
+
+/// Remembers where the row is now, so you can catch it while it moves.
+@Animatable private struct Slide: ViewModifier {
+    final class Now { var x = 0.0 }
+    var x: Double
+    @AnimatableIgnored let now: Now
+    func body(content: Content) -> some View {
+        now.x = x
+        return content.offset(x: x)
+    }
+}
+
+/// Listens to the trackpad and the mouse wheel. Clicks pass through.
+private struct Hand: NSViewRepresentable {
+    let moved: (Double) -> Void, left: (Double) -> Void, notch: (Int) -> Void
+    func makeNSView(context: Context) -> Catcher { Catcher() }
+    func updateNSView(_ view: Catcher, context: Context) { view.hand = self }
+    final class Catcher: NSView {
+        var hand: Hand?
+        private var speed = 0.0, last = 0.0, end: Task<Void, Never>?
+        override func hitTest(_ point: NSPoint) -> NSView? { NSApp.currentEvent?.type == .scrollWheel ? super.hitTest(point) : nil }
+        override func scrollWheel(with e: NSEvent) {
+            guard e.momentumPhase.isEmpty else { return }   // the row slows down by itself
+            let way = abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) ? e.scrollingDeltaX : e.scrollingDeltaY
+            guard e.hasPreciseScrollingDeltas else { if way != 0 { hand?.notch(way > 0 ? -1 : 1) }; return }
+            if e.phase.contains(.mayBegin) { speed = 0; hand?.moved(0) }
+            if way != 0 {
+                let time = e.timestamp - last
+                speed = time > 0.1 ? 0 : speed * 0.4 + way / max(time, 0.004) * 0.6
+                last = e.timestamp
+                hand?.moved(way)
+            }
+            end?.cancel()
+            if !e.phase.isDisjoint(with: [.ended, .cancelled]) { leave(e.timestamp - last > 0.08 ? 0 : speed) }
+            else if e.phase.isEmpty { end = Task { try? await Task.sleep(for: .milliseconds(120)); if !Task.isCancelled { leave(0) } } }   // some mice do not say when you stop
+        }
+        private func leave(_ speed: Double) { hand?.left(speed); self.speed = 0 }
+    }
+}
+private extension View {
+    /// Hides an arrow when there is nothing more on its side.
+    func leaves(_ atEnd: Bool) -> some View { disabled(atEnd).animation(.fits) { $0.scaleEffect(atEnd ? 0.5 : 1).opacity(atEnd ? 0 : 1) } }
 }
 
 struct SideRow: Equatable { var x = 0.0, width = 0.0, window = 0.0; var end: Double { max(width - window, 0) } }
@@ -194,7 +340,10 @@ private struct Pull: ViewModifier {
     @State private var from: Double?
     func body(content: Content) -> some View {
         content.scrollIndicators(.never).scrollPosition($position)
-            .onScrollGeometryChange(for: SideRow.self) { SideRow(x: $0.contentOffset.x, width: $0.contentSize.width, window: $0.containerSize.width) } action: { row = $1 }
+            .onScrollGeometryChange(for: SideRow.self) { SideRow(x: $0.contentOffset.x, width: $0.contentSize.width, window: $0.containerSize.width) } action: { before, now in
+                row = now
+                if now.x > 0, now.x < 4, now.x == before.x || now.window != before.window { position.scrollTo(edge: .leading) }   // SwiftUI leaves it 2 px off when the width changes
+            }
             .highPriorityGesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
                 .onChanged { d in
                     let start = from ?? row.x
@@ -217,7 +366,7 @@ struct ArrowButton: View {
     let action: () -> Void
     @Environment(\.isEnabled) private var on
     var body: some View {
-        Button(action: action) { Image(systemName: symbol).font(.system(size: 9, weight: .bold)).frame(width: 20, height: 20).background(.white.opacity(0.12), in: .circle).opacity(on ? 1 : 0.35) }
+        Button(action: action) { Image(systemName: symbol).font(.system(size: 9, weight: .bold)).frame(width: 20, height: 20).modifier(Glow()).opacity(on ? 1 : 0.35) }
             .buttonStyle(IconStyle(reach: 28)).accessibilityLabel(title)
     }
 }
@@ -247,6 +396,11 @@ extension AnyTransition {
 }
 
 extension Animation {
+    /// The player comes up from below, and the page moves up with it.
+    static let rise = Animation.smooth(duration: 0.7)
+    /// A row of names and the light on it both use this, so they arrive together.
+    static let turn = Animation.smooth(duration: 0.45)
+    static let fits = Animation.smooth(duration: 0.25)
     static func around(_ comes: Bool) -> Animation { comes ? .smooth(duration: 0.3).delay(0.22) : .smooth(duration: 0.14) }
 }
 
@@ -265,8 +419,8 @@ struct SearchView: View {
                 }
             }
             .padding(.horizontal, 22).frame(height: 56).background(.white.opacity(0.1), in: .capsule)
-            .frame(maxWidth: 640).padding(.top, 68)
-            if let e = player.results { PageBody(entry: e, top: 18, paired: true) }
+            .frame(maxWidth: 640).padding(.top, 68).besideQueue(player.queueOpen)
+            if let e = player.results { PageBody(entry: e, top: 18, paired: true, empty: .init("No results", "Try another spelling, or fewer words.")) }
             else if let g = player.genres { PageBody(entry: g, top: 18) }
             else { Spacer() }
         }
@@ -287,22 +441,25 @@ struct LibraryView: View {
         if player.signedIn == true {
             let tab = player.libraryTab, entry = player.libraryPages[tab], sort = entry?.page?.sort
             VStack(spacing: 0) {
-                HStack {
-                    Text(tab.place.title).font(.system(size: 30, weight: .bold)).fontWidth(.expanded).accessibilityAddTraits(.isHeader)
-                    if tab.place == .artists {
-                        Switcher(options: [(LibraryTab.artists, "From Your Songs"), (.subscriptions, "Subscriptions")], picked: tab) { player.show($0) }.padding(.leading, 14)
-                    }
-                    Spacer()
-                    if tab == .playlists { Button("New Playlist", systemImage: "plus") { player.saving = Saving() }.buttonStyle(QuietStyle()) }
-                    if let entry, let sort, !sort.options.isEmpty {
-                        Menu(sort.title, systemImage: "arrow.up.arrow.down") {
-                            Picker("Sort by", selection: Binding { sort.title } set: { player.sort(entry, by: $0) }) { ForEach(sort.options, id: \.title) { Text($0.title) } }.pickerStyle(.inline)
+                Column(margin: margin + NSScroller.lane / 2, taken: player.queueOpen ? Dock.queue : 0) {
+                    HStack {
+                        Text(tab.place.title).font(.system(size: 30, weight: .bold)).fontWidth(.expanded).accessibilityAddTraits(.isHeader)
+                        if tab.place == .artists {
+                            Switcher(options: [(LibraryTab.artists, "From Your Songs"), (.subscriptions, "Subscriptions")], picked: tab) { player.show($0) }.padding(.leading, 14)
                         }
-                        .menuStyle(.button).buttonStyle(QuietStyle()).menuIndicator(.hidden).fixedSize()
+                        Spacer()
+                        if tab == .playlists { Button("New Playlist", systemImage: "plus") { player.saving = Saving() }.buttonStyle(QuietStyle()) }
+                        if let entry, let sort, !sort.options.isEmpty {
+                            Menu(sort.title, systemImage: "arrow.up.arrow.down") {
+                                Picker("Sort by", selection: Binding { sort.title } set: { player.sort(entry, by: $0) }) { ForEach(sort.options, id: \.title) { Text($0.title) } }.pickerStyle(.inline)
+                            }
+                            .menuStyle(.button).buttonStyle(QuietStyle()).menuIndicator(.hidden).fixedSize()
+                        }
                     }
+                    .frame(height: 40)
                 }
-                .frame(maxWidth: 1040).frame(height: 40).padding(.horizontal, margin + NSScroller.lane / 2).padding(.top, 68)
-                if let entry { PageBody(entry: entry, top: 20, filters: false, empty: "No \(tab == .all ? "music" : tab.title.lowercased()) here yet").id("\(entry.id) \(sort?.title ?? "")").transition(.page(from: player.forward ? 32 : -32)) } else { Spacer() }
+                .padding(.top, 68)
+                if let entry { PageBody(entry: entry, top: 20, filters: false, empty: tab.empty).id("\(entry.id) \(sort?.title ?? "")").transition(.page(from: player.forward ? 32 : -32)) } else { Spacer() }
             }
             .id(tab.place).transition(.page(from: player.forward ? 32 : -32))
             .onAppear { if player.top == nil { player.loadLibrary() } }
@@ -318,12 +475,13 @@ struct LibraryView: View {
 
 struct PageScreen: View {
     let entry: CatalogEntry
+    var empty: EmptyNote?
     @State private var palette: Palette?
     @Environment(Player.self) private var player
     var body: some View {
         ZStack {
             Backdrop(palette: palette ?? player.palette)
-            PageBody(entry: entry, top: 84, palette: palette)
+            PageBody(entry: entry, top: 84, palette: palette, empty: empty ?? (entry.header?.own.isEmpty == false ? .init("No songs in this playlist yet", "Use Save to Playlist on any song to add it here.") : .init("Nothing here yet")))
         }
         .task(id: entry.header?.art) {
             if let a = entry.header?.art, !a.isEmpty, let i = await ImageLoader.load(a, .large) { let p = await Palette.of(i); withAnimation(.smooth(duration: 0.7)) { palette = p } }
@@ -335,7 +493,7 @@ struct ProfileView: View {
     @Environment(Player.self) private var player
     var body: some View {
         ZStack {
-            if let e = player.profile { PageScreen(entry: e) } else { Backdrop(palette: player.palette) }
+            if let e = player.profile { PageScreen(entry: e, empty: .init("Nothing on your profile yet", "The playlists you make public show up here.")) } else { Backdrop(palette: player.palette) }
         }
         .onAppear { if player.top == nil { player.loadProfile() } }
     }
@@ -344,32 +502,31 @@ struct ProfileView: View {
 struct PageBody: View {
     @Environment(Player.self) private var player
     @Environment(\.margin) private var margin
+    @Environment(\.docked) private var docked
     let entry: CatalogEntry
     var top: CGFloat
     var palette: Palette?
     var filters = true
     /// Search results have two columns. Lists of songs have one, so they read in the order they play.
     var paired = false
-    var empty = "Nothing here"
+    var empty = EmptyNote("Nothing here yet")
     @State private var scrolls = true
     @State private var ending = false
+    private var bottom: CGFloat { docked ? 200 : 50 }
 
     var body: some View {
-        let palette = palette ?? player.palette, accent = palette.accent
+        let palette = palette ?? player.palette
         // The cover and the name are already known from what was clicked, so they show before the rest.
         if let page = entry.page ?? (entry.loading && entry.header?.art.isEmpty == false ? CatalogPage() : nil) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 34) {
-                    let titled = entry.header?.title.isEmpty == false
-                    if titled, let h = entry.header { PageHeader(header: h, shuffle: page.shuffle ?? "", accent: accent, waiting: entry.page == nil) }
-                    if filters, !page.filters.isEmpty { Chips(items: page.filters, title: \.title, selected: \.selected, centered: !titled) { player.refine(entry, $0) } }
-                    if !titled, let s = page.shuffle, !s.isEmpty { SolidButton(title: "Shuffle All", symbol: "shuffle", color: accent) { player.start(s) } }
-                    if page.sections.isEmpty, !entry.loading { Text(empty).font(.title2.bold()).foregroundStyle(.white.opacity(0.6)) }
-                    ForEach(page.sections) { SectionView(section: $0, palette: palette, paired: paired, numbered: page.header != nil && page.header?.artist == false && $0.id == 0) }
-                }
                 // A scroll bar that is always visible takes room on one side. This keeps the content in the middle.
-                .frame(maxWidth: 1040).padding(.horizontal, margin + (scrolls ? 0 : NSScroller.lane / 2)).padding(.top, top).padding(.bottom, player.hasTrack ? 200 : 50)
-                .frame(maxWidth: .infinity).offset(x: scrolls ? NSScroller.lane / 2 : 0)
+                Column(margin: margin + (scrolls ? 0 : NSScroller.lane / 2), taken: player.queueTakesRoom ? Dock.queue : 0) {
+                    // These cards all have the same size, so the exact height of the page is known from the start.
+                    if page.sections.first?.style == .buttons { VStack(alignment: .leading, spacing: 34) { rows(page, palette) } }
+                    else { LazyVStack(alignment: .leading, spacing: 34) { rows(page, palette) } }
+                }
+                .padding(.top, top).padding(.bottom, bottom).melts(player.queueTakesRoom)
+                .offset(x: scrolls ? NSScroller.lane / 2 : 0)
             }
             .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height > $0.containerSize.height } action: { scrolls = $1 }
             // A long list loads more two screens before its end.
@@ -386,16 +543,48 @@ struct PageBody: View {
                     Color.clear.frame(height: player.hasTrack ? 132 : 0)
                 }
             }
+            // Cards on the right fade out before Up Next. The scroll bar stays visible.
+            .mask {
+                let open = player.queueOpen
+                HStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: open ? 28 : 0)
+                    Color.clear.frame(width: open ? SongLayout.queue - NSScroller.lane : 0)
+                    Color.black.frame(width: open ? NSScroller.lane : 0)
+                }
+            }
         } else if entry.loading {
-            ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
+            ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity).besideQueue(player.queueOpen)
         } else {
             VStack(spacing: 12) {
                 Text("YouTube Music is not responding").font(.title2.bold())
                 Text("Check your connection and try again.").foregroundStyle(.white.opacity(0.7))
                 Button("Try Again") { player.reload(entry) }.buttonStyle(QuietStyle())
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity).besideQueue(player.queueOpen)
         }
+    }
+
+    @ViewBuilder private func rows(_ page: CatalogPage, _ palette: Palette) -> some View {
+        let titled = entry.header?.title.isEmpty == false, sections = page.sections.filter { !$0.items.isEmpty }
+        if titled, let h = entry.header { PageHeader(header: h, shuffle: page.shuffle ?? "", accent: palette.accent, waiting: entry.page == nil) }
+        if filters, !page.filters.isEmpty { Chips(items: page.filters, title: \.title, selected: \.selected, centered: !titled) { player.refine(entry, $0) } }
+        if !titled, let s = page.shuffle, !s.isEmpty { SolidButton(title: "Shuffle All", symbol: "shuffle", color: palette.accent) { player.start(s) } }
+        if sections.isEmpty, !entry.loading { empty.containerRelativeFrame(.vertical) { height, _ in max(110, height - top - (titled ? 274 : 0) - (filters && !page.filters.isEmpty ? 70 : 0) - bottom) }.animation(.rise, value: bottom) }
+        ForEach(sections) { SectionView(section: $0, palette: palette, paired: paired, numbered: page.header != nil && page.header?.artist == false && $0.id == 0) }
+    }
+}
+
+/// What you see on a page that has nothing to show yet.
+struct EmptyNote: View {
+    let title, hint: String
+    nonisolated init(_ title: String, _ hint: String = "") { (self.title, self.hint) = (title, hint) }
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(title).font(.title2.bold())
+            if !hint.isEmpty { Text(hint).foregroundStyle(.white.opacity(0.7)) }
+        }
+        .multilineTextAlignment(.center).frame(maxWidth: .infinity).transition(.opacity)
     }
 }
 
@@ -470,7 +659,7 @@ struct SectionView: View {
                     ForEach(section.items) { Card(item: $0, fills: true) }
                 }
             case .tracks:
-                LazyVGrid(columns: paired ? [GridItem(.adaptive(minimum: 400), spacing: 16)] : [GridItem(.flexible())], spacing: 2) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: paired ? 2 : 1), spacing: 2) {
                     ForEach(Array(section.items.enumerated()), id: \.offset) { n, i in TrackRow(item: i, number: numbered && i.art.isEmpty ? n + 1 : nil, light: palette.lit, list: list) }
                 }
                     .padding(.horizontal, -12)

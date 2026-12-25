@@ -5,6 +5,8 @@ extension EnvironmentValues {
     @Entry var coverSpots: CoverSpots?
     /// The cover is flying, so neither the player nor the screen of the song shows it.
     @Entry var coverFlying = false
+    /// The player is on screen.
+    @Entry var docked = false
     /// The room at the sides of a page. In full screen it is enough for the menu on the left.
     @Entry var margin: CGFloat = 48
 }
@@ -60,7 +62,63 @@ private struct CoverPlace: ViewModifier {
             .onDisappear { spots?.forget(spot, id) }
     }
 }
+/// The content of a page. When Up Next opens, only its right edge moves, like the player below.
+struct Column: Layout {
+    let margin: CGFloat
+    var taken: CGFloat
+    var animatableData: CGFloat { get { taken } set { taken = newValue } }
+    private func edges(_ width: CGFloat) -> (left: CGFloat, width: CGFloat) {
+        let whole = max(min(width - 2 * margin, 1040), 0), left = (width - whole) / 2
+        return (left, max(min(whole, width - taken - 48 - left), 0))
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 1040
+        return CGSize(width: width, height: subviews.first?.sizeThatFits(.init(width: edges(width).width, height: proposal.height)).height ?? 0)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let e = edges(bounds.width)
+        subviews.first?.place(at: CGPoint(x: bounds.minX + e.left, y: bounds.minY), proposal: .init(width: e.width, height: proposal.height))
+    }
+}
+/// Fades from the old look of a list to the new one, without laying it out again for every frame.
+private struct Melt: NSViewRepresentable {
+    let taken: Bool
+    func makeCoordinator() -> Before { Before(taken: taken) }
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) {
+        let before = context.coordinator
+        guard before.taken != taken else { return }
+        before.taken = taken
+        guard let list = view.enclosingScrollView else { return }
+        let melt = CATransition()
+        melt.duration = 0.35
+        list.layer?.add(melt, forKey: "melt")
+        before.keepPlace(in: list)
+    }
+    /// Keeps your place in the list when its width changes.
+    @MainActor final class Before {
+        var taken: Bool
+        private var wide = 0.0, narrow: Double?
+        init(taken: Bool) { self.taken = taken }
+        func keepPlace(in list: NSScrollView) {
+            let y = list.contentView.bounds.minY, length = list.documentView?.frame.height ?? 0, open = taken
+            if open { (wide, narrow) = (y, nil) } else if narrow.map({ abs(y - $0) < 1 }) != true { return }   // you scrolled in the meantime
+            Task {
+                try? await Task.sleep(for: .milliseconds(20))   // the new length is known after the next frame
+                let now = list.documentView?.frame.height ?? 0
+                guard open == taken, length > 0 else { return }
+                let place = !open ? wide : abs(now / length - 1) > 0.1 ? wide * now / length : list.contentView.bounds.minY
+                if open { narrow = place }
+                list.contentView.scroll(to: CGPoint(x: 0, y: place)); list.reflectScrolledClipView(list.contentView)
+            }
+        }
+    }
+}
 extension View {
+    /// Keeps something in the middle when Up Next opens.
+    func besideQueue(_ open: Bool) -> some View { padding(.trailing, open ? Dock.queue : 0) }
+    /// The list gets its new width at once, and the old look fades into the new one.
+    func melts(_ taken: Bool) -> some View { background { Melt(taken: taken) }.transaction(value: taken) { $0.animation = nil } }
     /// The shadow of a simple shape. A shadow made from the picture would be drawn again for every frame.
     func castsShadow(radius: CGFloat, _ strength: Double = 1) -> some View {
         background { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.black.shadow(.drop(color: .black.opacity(0.45), radius: 36, y: 20))).opacity(strength) }
@@ -150,12 +208,13 @@ struct StageView: View {
     private var everything: some View {
         layers
             .overlay(alignment: .trailing) {
-                if player.queueOpen {
-                    QueuePanel().padding(.trailing, Dock.side).padding(.top, filled ? Dock.foot : 16).padding(.bottom, Dock.foot).ignoresSafeArea(edges: filled ? .vertical : .bottom).transition(.move(edge: .trailing).combined(with: .opacity)) }
+                ZStack { if player.queueTakesRoom || player.queueOpen {
+                    QueuePanel().offset(x: player.queueOpen ? 0 : SongLayout.queue).opacity(player.queueOpen ? 1 : 0).padding(.trailing, Dock.side).padding(.top, filled ? Dock.foot : 16).padding(.bottom, Dock.foot).ignoresSafeArea(edges: filled ? .vertical : .bottom).transition(.asymmetric(insertion: .identity, removal: .move(edge: .trailing).combined(with: .opacity))) } }
+                    .task(id: player.queueTakesRoom) { await player.moveQueue() }
             }
             .overlay(alignment: .bottom) {
-                ZStack { if docked { Dock(full: $full).ignoresSafeArea().goes(alone, clicked: clicked).transition(.opacity) } }
-                    .animation(.smooth(duration: 0.3), value: docked)
+                ZStack { if docked { Dock(full: $full).ignoresSafeArea().goes(alone, clicked: clicked).transition(.offset(y: reduceMotion ? 0 : 110).combined(with: .opacity)) } }
+                    .animation(.rise, value: docked)
                     .task(id: player.hasTrack) {
                         let end = ContinuousClock.now + .seconds(1)
                         while player.hasTrack, !player.dressed, ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(30)); if Task.isCancelled { return } }
@@ -168,6 +227,7 @@ struct StageView: View {
             .background { if filled { Button("Exit Full Screen", action: stepBack).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) } }
             .environment(\.margin, filled ? 20 + SideMenu.width(player.preferences.menuOpen) + 28 : 48)
             .environment(\.coverFlying, flight != nil)
+            .environment(\.docked, docked)
             .environment(\.coverSpots, spots)
     }
 
@@ -389,7 +449,7 @@ struct StageView: View {
             case .search: cover { if player.needsConsent { Welcome() } else { SearchView() } }
             case .library: cover { if player.needsConsent { Welcome() } else { LibraryView() } }
             case .profile: ProfileView()
-            case .settings: cover { SettingsView() }
+            case .settings: cover { SettingsView().besideQueue(player.queueOpen) }
             case .lyrics, .video: EmptyView()
             }
         }
