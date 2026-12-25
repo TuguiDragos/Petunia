@@ -45,6 +45,11 @@ struct SongMap: Equatable, Sendable {
     var length: Double
     var parts: [Part]
 
+    /// Where this moment of the clip is in the song.
+    func song(at time: Double) -> Double {
+        guard let p = parts.last(where: { $0.here <= time }) ?? parts.first else { return time }
+        return max(time - p.here + p.there, 0)
+    }
     /// The lines, at the times they are sung in the clip. Lines that the clip leaves out are left out here too.
     func lay(_ lines: [LyricLine]) -> [LyricLine] {
         lines.compactMap { line in

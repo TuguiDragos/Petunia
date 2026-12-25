@@ -34,6 +34,10 @@ func clock(_ seconds: Double) -> String {
     private(set) var clipLate = false
     /// Goes up when the clip is back in its place after an ad.
     private(set) var clipReturns = 0
+    private(set) var reloads = 0
+    /// True until the clip has a picture.
+    @ObservationIgnored private var awaitsClip = false
+    func clipIsHere() { awaitsClip = false; clipMoves() }
     private(set) var liked = false
     private(set) var repeats = RepeatMode.off
     private(set) var hasVideo = false
@@ -131,6 +135,11 @@ func clock(_ seconds: Double) -> String {
     @ObservationIgnored private var clips: [String: Bool] = [:]
     @ObservationIgnored private var looking = ""
     @ObservationIgnored private var clipKnown = false
+    @ObservationIgnored private var origin: [String] = []
+    @ObservationIgnored private var unstuck = ""
+    @ObservationIgnored private var returned = ContinuousClock.now
+    @ObservationIgnored private var reloaded = ""
+    @ObservationIgnored private var returning: (video: String, time: Double, inSong: Double, plays: Bool, volume: Double)?
     @ObservationIgnored private var trimmed: Set<String> = []
     @ObservationIgnored private var fetching: Set<String> = []
     private let coverStore = CoverStore()
@@ -160,6 +169,7 @@ func clock(_ seconds: Double) -> String {
         engine?.onStill = { [weak self] in self?.still = $0 }
         engine?.onComing = { [weak self] in self?.expect($0) }
         engine?.onMoves = { [weak self] in self?.clipMoves() }
+        engine?.onStuck = { [weak self] in self?.unstick() }
         engine?.onSettled = { [weak self] in self?.clipReturns += 1 }
         engine?.onAuto = { [weak self] in self?.pickedLines = 0 }
         engine?.onLight = { [weak self] in self?.onLight($0) }
@@ -244,6 +254,7 @@ func clock(_ seconds: Double) -> String {
         if coming == nil {
             if let k = kept, !k.art.isEmpty, k.title == s.title || !s.ad && !k.video.isEmpty && k.video == s.video { s.art = k.art } else { kept = (s.art, s.ad ? "" : s.video, s.title) }
         }
+        comeBack(&s)
         // Changes only what is new, or everything would be drawn again every second.
         if isPlaying == s.paused { isPlaying = !s.paused }
         if liked != s.liked { liked = s.liked }
@@ -256,6 +267,7 @@ func clock(_ seconds: Double) -> String {
         if !s.lines.isEmpty, videoLines != s.lines { videoLines = s.lines }
         if !s.ad, shownLines != s.shown { shownLines = s.shown }
         pictured = s.aspect > 0
+        if s.origin.count == 2 { origin = s.origin }
         if s.aspect > 0, !s.ad, abs(videoAspect - s.aspect) > 0.01 { withAnimation(.smooth) { videoAspect = s.aspect } }
         if abs(volume - s.volume) > 0.005 { volume = s.volume }
         // The length changes together with the time, or the bar would show the wrong place for a moment.
@@ -277,12 +289,13 @@ func clock(_ seconds: Double) -> String {
         // The length has changed, so the lyrics may belong to another recording.
         if !s.ad, coming == nil, timed > 0, songLength > 0, abs(songLength - timed) > 2 { loadLyrics(skip: false) }
         if s.art != artURL { artURL = s.art; leaveCard(); loadArt(s.art) }
-        if clipLate, coming == nil, !s.paused, s.time > 0.3 { clipMoves() }
+        if clipLate, !awaitsClip, coming == nil, pictured, s.paused || s.time > 0.3 { clipMoves() }
     }
 
     /// Many songs have a still picture in the place of a clip. They get no Video button.
     private func look(at s: PageState) {
         if s.paired { return found(clip: true) }   // this picture may belong to the song, not to its clip
+        if returned > .now, s.title == reloaded { return }   // a page that has just loaded does not know yet if there is a clip
         if !s.hasVideo { return found(clip: false) }
         if let moves = clips[s.video] { return found(clip: moves) }
         guard !s.board.isEmpty else { if s.video.isEmpty || s.time > 3 { found(clip: true) }; return }
@@ -412,7 +425,10 @@ func clock(_ seconds: Double) -> String {
         if !old.isStage { catalog = old; lyricsShown = false }
         if !mode.isStage, mode != .discover { leaveCard() }
         parting?.cancel()
-        guard old == .video else { return showClip() }
+        guard old == .video else {
+            if mode == .video, !pictured { awaitsClip = true; clipLeaves() }
+            return showClip()
+        }
         guard !minimized else { return leaveClip() }
         parting = Task {
             try? await Task.sleep(for: .seconds(0.8))
@@ -429,6 +445,32 @@ func clock(_ seconds: Double) -> String {
     private func leaveClip() { showClip(); if pickedLines != 0 { pickQuality(0) } }
     private func showClip() { engine?.send("mode", mode == .video && !minimized ? "video" : "") }
 
+    /// Loads the page of YouTube again and goes on from the same second. Not during an ad, because that would hide it.
+    func reload() {
+        guard let engine, !isAd else { return }
+        stale = true; ready = false; coming = nil
+        for e in entries where e.page == nil { visit(e) }
+        guard hasTrack, !videoID.isEmpty, !shelves.isEmpty else { opened = shelves.isEmpty ? false : opened; return engine.start() }
+        returning = (videoID, elapsed, under?.song(at: elapsed) ?? elapsed, isPlaying, volume); (returned, reloaded) = (.now + .seconds(10), title)
+        setAnchor(elapsed, rate: 0)
+        if mode == .video { (pictured, awaitsClip, reloads) = (false, true, reloads + 1); slow?.cancel(); withAnimation(.smooth(duration: 0.3)) { clipLate = true } }
+        engine.open(origin.first ?? videoID, in: origin.last ?? "")
+    }
+    /// Reloads when the clip does not start. Only once for each song.
+    private func unstick() {
+        guard mode == .video, unstuck != videoID else { return }
+        unstuck = videoID
+        reload()
+    }
+    /// Puts the song back where it was before the reload.
+    private func comeBack(_ s: inout PageState) {
+        guard let r = returning, !s.ad else { return }
+        returning = nil
+        guard s.title == title || s.video == r.video else { return }
+        if r.time > 3 { seek(s.video == r.video ? r.time : r.inSong) }   // the song can come back before the clip
+        s.volume = r.volume; engine?.send("volume", r.volume)
+        if r.plays == s.paused { engine?.send(r.plays ? "play" : "pause"); s.paused = !r.plays }
+    }
     func signIn() {
         present(LoginSession.address)
     }
@@ -561,7 +603,7 @@ func clock(_ seconds: Double) -> String {
     }
     private func pageReady() {
         stale = false; ready = true
-        askQuality(); light(lit)
+        askQuality(); light(lit); showClip()
         for w in waiting { engine?.send(w.name, w.a, w.b) }
         waiting = []
     }

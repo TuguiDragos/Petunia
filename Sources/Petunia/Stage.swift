@@ -183,6 +183,7 @@ struct StageView: View {
             .onChange(of: player.isAd, initial: true) { ad(player.isAd) }
             .onChange(of: player.adPlaced) { if player.adPlaced { showAd() } }
             .onChange(of: player.clipReturns) { showClip() }
+            .onChange(of: player.reloads) { if !player.isAd { withAnimation(.smooth(duration: 0.2)) { clipShown = 0 }; showSoon() } }
             .onChange(of: AdCard.place(mode)) { if player.isAd { carried = nil; adShown = 0; player.placeAd(); wait() } }
             .frame(minWidth: 1210, minHeight: 788 - 52)   // the size of the window without the toolbar
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { _ in
@@ -375,10 +376,10 @@ struct StageView: View {
     private func ad(_ on: Bool) {
         if on {
             guard !adCard else { return player.adPlaced ? showAd() : wait() }
-            adShown = 0; adCard = true
             // Nothing may cover an ad, not even a picture on its way to the clip.
             if flight != nil { flights += 1; land(on: spot(player.mode)) }
             clipShown = 1
+            adShown = 0; adCard = true
             carry(to: 1)
             if player.adPlaced { showAd() } else { wait() }
         } else if adCard, player.mode == .video, player.still != nil {
@@ -410,13 +411,14 @@ struct StageView: View {
         }
     }
     private func showClip() {
+        player.clipIsHere()
         guard clipShown == 0, !adCard else { return }
         if flight != nil, inClip { clipShown = 1; unveil() } else { reveal { clipShown = 1 } }
     }
     private func showSoon() {
         Task {
             try? await Task.sleep(for: .seconds(1.2))
-            for _ in 0..<50 where !player.pictured { try? await Task.sleep(for: .milliseconds(100)) }
+            while player.mode == .video, !player.isAd, !player.pictured { try? await Task.sleep(for: .milliseconds(100)) }   // never shows an empty page
             showClip()
         }
     }

@@ -137,7 +137,7 @@ enum Bridge {
         }
         const from = song(), at = v.currentTime, since = performance.now();
         const wait = () => {
-          const w = video(), t = w?.currentTime ?? 0, moves = w?.readyState > 2 && t > 0.05 && (song() !== from || t < at - 1), ends = isAd() || !videoMode;
+          const w = video(), t = w?.currentTime ?? 0, moves = w?.readyState > 2 && t > 0.05 && (song() !== from || t < at - 1) && (w.videoWidth || !paired() && !hasClip()), ends = isAd() || !videoMode;
           if (!ends && !moves && performance.now() - since < 8000) { staying = requestAnimationFrame(wait); return; }
           staying = 0; post({ kind: 'moves' });
           if (ends) return farewell.remove();
@@ -156,15 +156,19 @@ enum Bridge {
           clearInterval(placing); post({ kind: 'placed' });
         }, 40);
       };
-      let settling = 0;
+      let settling = 0, trying = false, steady = false;   // steady: the clip is at the right second
       const settle = () => {
         clearInterval(settling);
         let tries = 0;
         settling = setInterval(() => {
-          const v = video(), r = v?.getBoundingClientRect(), right = v?.videoWidth && Math.abs(innerWidth / innerHeight - shape(v)) < 0.03;
+          if (trying && !steady) return;
+          const v = video(), r = v?.getBoundingClientRect(), right = v?.videoWidth && v.readyState > 2 && !v.seeking && Math.abs(innerWidth / innerHeight - shape(v)) < 0.03;
           if (!(right && r.width >= innerWidth && r.height >= innerHeight - 2) && ++tries < (v?.videoWidth ? 30 : 200)) return;   // a clip that replaces its song takes longer
           clearInterval(settling);
-          requestAnimationFrame(() => requestAnimationFrame(() => post({ kind: 'settled' })));   // wait until it is really drawn
+          if (!v?.videoWidth) return;
+          let told = false;
+          const tell = () => { if (!told) { told = true; requestAnimationFrame(() => requestAnimationFrame(() => post({ kind: 'settled' }))); } };
+          v.requestVideoFrameCallback?.(tell); setTimeout(tell, 400);   // wait for a real picture. A paused clip may never report one
         }, 30);
       };
       let watched = null, listed = null, told = 0;
@@ -186,48 +190,78 @@ enum Bridge {
       const isSong = d => d.navigationEndpoint?.watchEndpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType === 'MUSIC_VIDEO_TYPE_ATV';
       // The two versions of a song, and which parts of one match the other.
       const versions = () => {
-        const q = $('ytmusic-app')?.networkManager?.store?.getState?.().queue, w = q?.items?.[q.selectedItemIndex]?.playlistPanelVideoWrapperRenderer, second = w?.counterpart?.[0];
-        const primary = w?.primaryRenderer?.playlistPanelVideoRenderer, counterpart = second?.counterpartRenderer?.playlistPanelVideoRenderer, id = api()?.getVideoData?.()?.video_id;
-        if (!primary || !counterpart || ![primary.videoId, counterpart.videoId].includes(id)) return null;
+        // The number in the list can be out of date, so we look for the song itself.
+        const q = $('ytmusic-app')?.networkManager?.store?.getState?.().queue, id = api()?.getVideoData?.()?.video_id;
+        const both = [q?.items?.[q.selectedItemIndex], ...(q?.items ?? []), ...(q?.automixItems ?? [])].map(i => i?.playlistPanelVideoWrapperRenderer).map(w =>
+          [w?.primaryRenderer?.playlistPanelVideoRenderer, w?.counterpart?.[0]?.counterpartRenderer?.playlistPanelVideoRenderer, w?.counterpart?.[0]]);
+        const [primary, counterpart, second] = both.find(([p, c]) => p && c && [p.videoId, c.videoId].includes(id)) ?? [];
+        if (!primary) return null;
         const plays = primary.videoId === id ? 'primary' : 'counterpart', other = plays === 'primary' ? 'counterpart' : 'primary';
         return { plays: { primary, counterpart }[plays], other: { primary, counterpart }[other],
           parts: (second.segmentMap?.segment ?? []).map(s => [s[plays + 'VideoStartTimeMilliseconds'], s[other + 'VideoStartTimeMilliseconds'], s.durationMilliseconds].map(x => (Number(x) || 0) / 1000)) };
       };
+      // The song and the list to open after a reload.
+      const origin = () => {
+        const q = $('ytmusic-app')?.networkManager?.store?.getState?.().queue, id = api()?.getVideoData?.()?.video_id;
+        const all = [...(q?.items ?? []), ...(q?.automixItems ?? [])].map(i => [i.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer ?? i.playlistPanelVideoRenderer, i.playlistPanelVideoWrapperRenderer?.counterpart?.[0]?.counterpartRenderer?.playlistPanelVideoRenderer]);
+        const to = all.find(both => both.some(d => d?.videoId === id))?.[0]?.navigationEndpoint?.watchEndpoint;
+        return [to?.videoId ?? id ?? '', to?.playlistId ?? api()?.getPlaylistId?.() ?? ''];
+      };
       const missing = () => { const v = versions(); return v && isSong(v.plays) && !isSong(v.other) ? v.other.videoId : undefined; };
       const under = () => { const v = versions(); return v && !isSong(v.plays) && isSong(v.other) && v.parts.length ? { length: seconds(v.other.lengthText), parts: v.parts } : null; };
       let jump = null;   // the last jump: where to, and in which version
-      const swap = async (store, clip, from) => {
-        const parts = versions().parts, song = api().getVideoData().video_id, plays = () => api()?.getVideoData?.()?.video_id;
+      const swap = async (store, clip, from, rests) => {
+        const parts = versions().parts, song = api().getVideoData().video_id, plays = () => api()?.getVideoData?.()?.video_id || song;   // while it loads, it has no ID
         const inClip = t => { const p = parts.findLast(p => p[0] <= t) ?? parts[0] ?? [0, 0]; return Math.max(t - p[0] + p[1], 0); };
-        jump = null;
+        jump = null; steady = false;
         for (const pause of [80, 0, 500]) {   // it does not always work the first time
           store.dispatch({ type: 'SET_PLAYBACK_CONTENT_MODE', payload: 'ATV_PREFERRED' });
           if (pause) await sleep(pause);
           store.dispatch({ type: 'SET_PLAYBACK_CONTENT_MODE', payload: 'OMV_PREFERRED' });
-          for (let i = 0; i < 80 && [song, clip].includes(plays()); i++) {
+          for (const asked = performance.now(); performance.now() - asked < 1600 && [song, clip].includes(plays());) {   // counted in time, because macOS slows down a hidden page
             if (plays() !== clip || !(video()?.readyState > 0)) { await sleep(20); continue; }
             const to = inClip(jump?.id === song ? jump.to : from), since = performance.now();
-            for (let k = 0; k < 40 && plays() === clip && jump?.id !== clip; k++) {   // YouTube may change the place a little later
-              const now = to + (performance.now() - since) / 1000;
-              if (Math.abs(video().currentTime - now) > 2.5) video().currentTime = now;
+            if (Math.abs(video().currentTime - to) > 0.5) video().currentTime = to;   // right away, so you do not see its first seconds
+            while (performance.now() - since < 1500 && plays() === clip && (video().seeking || video().readyState < 3)) await sleep(20);
+            steady = true; if (videoMode) settle();
+            while (performance.now() - since < 2000 && plays() === clip && jump?.id !== clip) {   // YouTube may change the place a little later
+              const now = to + (rests ? 0 : (performance.now() - since) / 1000);
+              if (rests && !video().paused) api()?.pauseVideo?.();
+              if (Math.abs(video().currentTime - now) > (rests ? 0.3 : 2.5)) video().currentTime = now;
               await sleep(50);
             }
-            return;
+            return true;
           }
-          if (![song, clip].includes(plays())) return;
+          if (![song, clip].includes(plays())) return true;   // another song has started
         }
         if (!jump && video().currentTime < from) video().currentTime = from;
+        return false;
+      };
+      // If the clip does not come, the app loads the page again.
+      const rescue = async (store, clip, v) => {
+        const rests = v.paused;
+        trying = true;
+        const came = await swap(store, clip, v.currentTime, rests).catch(() => false);
+        if (rests) api()?.pauseVideo?.();
+        trying = false; lacking = performance.now() + 15000;
+        if (came) send(); else post({ kind: 'stuck' });
+      };
+      // The clip plays, but there is no picture.
+      let dark = 0;
+      const watch = () => {
+        const v = video(), blank = videoMode && !isAd() && !trying && !missing() && hasClip() && v && !v.paused && v.currentTime > 1 && !v.videoWidth, now = performance.now();
+        dark = blank ? dark || now : 0;
+        if (dark && now - dark > 4000) { dark = now + 15000; post({ kind: 'stuck' }); }
       };
       const prefer = () => {
         const store = $('ytmusic-app')?.networkManager?.store, want = wanted === LEAST ? 'ATV_PREFERRED' : 'OMV_PREFERRED', v = video();
-        if (!store || !window.ytcfg?.get?.('IS_SUBSCRIBER') || isAd()) return;
+        if (!store || !window.ytcfg?.get?.('IS_SUBSCRIBER') || isAd() || trying) return;
         const queue = store.getState().queue, clip = wanted === LEAST ? undefined : missing(), now = performance.now();
         lacking = clip ? lacking || now : 0;
         if (v?.currentSrc && !v.paused && v.currentTime >= 1 && !videoMode && wanted !== LEAST) return;   // not in the middle of a song
         if (queue?.playbackContentMode !== want) { lacking = clip && now; store.dispatch({ type: 'SET_PLAYBACK_CONTENT_MODE', payload: want }); return; }
-        if (!clip || !videoMode || v?.paused !== false || now - lacking < 1500) return;   // the clip is not on screen, or paused, or YouTube may already be changing it
-        lacking = now + 15000;
-        swap(store, clip, v.currentTime);
+        if (!clip || !videoMode || !v?.currentSrc || now - lacking < 1500) return;   // not on screen, or YouTube may already be changing it
+        rescue(store, clip, v);
       };
       const sharpen = () => {
         const a = api(), levels = levelsOf();
@@ -275,7 +309,7 @@ enum Bridge {
         const list = $('ytmusic-player-queue');
         if (list && list !== listed) { listed = list; listing.disconnect(); listing.observe(list, { childList: true, subtree: true }); sendQueue(); }
         if (!v || !m || !v.currentSrc || !m.title && !ad) return;   // while the page opens, its song has no name for a moment
-        prefer(); sharpen();
+        prefer(); watch(); sharpen();
         const art = m.artwork?.[m.artwork.length - 1]?.src ?? '';
         post({
           kind: 'state', title: m.title, artist: m.artist, art,
@@ -283,8 +317,8 @@ enum Bridge {
           next: ad ? upNext() : null, paused: v.paused, ad, volume: (api()?.getVolume?.() ?? 100) / 100,
           liked: likeBox()?.getAttribute('like-status') === 'LIKE',
           repeat: repeating(),
-          hasVideo: hasClip(), paired: paired(), board: board(api()?.getVideoData?.()?.video_id),
-          video: api()?.getVideoData?.()?.video_id ?? '', aspect: v.videoHeight ? shape(v) : 0, sheets: ad ? [] : sheets(api()?.getVideoData?.()?.video_id),
+          hasVideo: trying || hasClip(), paired: trying || paired(), board: board(api()?.getVideoData?.()?.video_id),
+          video: api()?.getVideoData?.()?.video_id ?? '', origin: ad ? [] : origin(), aspect: v.videoHeight ? shape(v) : 0, sheets: ad ? [] : sheets(api()?.getVideoData?.()?.video_id),
           under: ad ? null : under(),
           lines: ad ? [] : levelsOf().map(l => LINES[l]), shown: LINES[api()?.getPlaybackQuality?.()] ?? 0,
         });
@@ -553,6 +587,7 @@ enum Bridge {
       style.textContent = `
         html, body, ytmusic-app, ytmusic-app-layout { background: transparent !important; }
         ytmusic-app-layout > *, tp-yt-app-drawer, ytmusic-popup-container { visibility: hidden !important; }
+        yt-page-navigation-progress { display: none !important; }   /* the red line while a page loads */
         ytmusic-app-layout > [slot="player-bar"], #player-bar-background, .song-media-controls { display: none !important; }
         html.petunia-video, html.petunia-video body { overflow: hidden !important; }
         html.petunia-video ytmusic-player-page :not(ytmusic-player, ytmusic-player *) { visibility: hidden !important; }   /* in a narrow card the page brings out its phone controls */

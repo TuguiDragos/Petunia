@@ -111,7 +111,8 @@ A few small things that are good to know:
 | ← → | Go 5 seconds back or forward, while you look at the song |
 | ↑ ↓ | Louder or quieter, while you look at the song |
 | ⇧⌘S | Shuffle |
-| ⌘R | Repeat |
+| ⌘T | Repeat |
+| ⌘R | Reload, when something is stuck. The song goes on from the same second |
 | ⌘L | Like the song |
 | ⌘S | Save the song to a playlist |
 | ⇧⌘L | Show or hide the lyrics |

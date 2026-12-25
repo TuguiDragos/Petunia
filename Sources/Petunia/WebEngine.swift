@@ -14,6 +14,8 @@ struct PageState: Equatable {
     var paused = true, ad = false, liked = false, hasVideo = false
     var repeats = RepeatMode.off
     var video = "", aspect = 0.0
+    /// The song and the list to open after a reload.
+    var origin: [String] = []
     /// Whether YouTube has both the song and its clip.
     var paired = false
     /// The address of an image with a hundred small frames of the clip.
@@ -61,6 +63,8 @@ struct Navigation: WebPage.NavigationDeciding {
     var onAuto: () -> Void = {}
     var onComing: (PageState.Next) -> Void = { _ in }
     var onMoves: () -> Void = {}
+    /// The clip does not start.
+    var onStuck: () -> Void = {}
     var onStill: (NSImage?) -> Void = { _ in }
     var onLight: ([UInt8]) -> Void = { _ in }
     var onQueue: ([CatalogItem]) -> Void = { _ in }
@@ -108,6 +112,9 @@ struct Navigation: WebPage.NavigationDeciding {
     }
 
     func start() { load(Self.home) }
+    func open(_ video: String, in list: String) {
+        load(Self.home.appending(path: "watch").appending(queryItems: [.init(name: "v", value: video)] + (list.isEmpty ? [] : [.init(name: "list", value: list)])))
+    }
 
     func loginSession(_ url: URL, onFinish: @escaping @MainActor () -> Void) -> LoginSession {
         var c = WebPage.Configuration()
@@ -155,7 +162,7 @@ struct Navigation: WebPage.NavigationDeciding {
         switch s("kind", d) {
         case "state":
             onState(PageState(title: s("title", d), artist: s("artist", d), art: s("art", d), time: n("time"), duration: n("duration"), rate: n("rate"),
-                              volume: n("volume"), paused: f("paused"), ad: f("ad"), liked: f("liked"), hasVideo: f("hasVideo"), repeats: RepeatMode(rawValue: s("repeat", d)) ?? .off, video: s("video", d), aspect: n("aspect"), paired: f("paired"), board: s("board", d), sheets: d["sheets"] as? [String] ?? [], lines: (d["lines"] as? [NSNumber])?.map(\.intValue) ?? [], shown: Int(n("shown")),
+                              volume: n("volume"), paused: f("paused"), ad: f("ad"), liked: f("liked"), hasVideo: f("hasVideo"), repeats: RepeatMode(rawValue: s("repeat", d)) ?? .off, video: s("video", d), aspect: n("aspect"), origin: d["origin"] as? [String] ?? [], paired: f("paired"), board: s("board", d), sheets: d["sheets"] as? [String] ?? [], lines: (d["lines"] as? [NSNumber])?.map(\.intValue) ?? [], shown: Int(n("shown")),
                               under: (d["under"] as? [String: Any]).map { u in SongMap(length: (u["length"] as? NSNumber)?.doubleValue ?? 0, parts: (u["parts"] as? [[NSNumber]] ?? []).filter { $0.count == 3 }.map { .init(here: $0[0].doubleValue, there: $0[1].doubleValue, lasts: $0[2].doubleValue) }) },
                               next: (d["next"] as? [String: Any]).map { .init(title: s("title", $0), artist: s("artist", $0), art: s("art", $0)) }))
         case "placed": onPlaced()
@@ -163,6 +170,7 @@ struct Navigation: WebPage.NavigationDeciding {
         case "auto": onAuto()
         case "coming": onComing(.init(title: s("title", d), artist: s("artist", d), art: s("art", d)))
         case "moves": onMoves()
+        case "stuck": onStuck()
         case "still": onStill(Data(base64Encoded: s("jpeg", d)).flatMap(NSImage.init(data:)))
         case "light": if let p = Data(base64Encoded: s("points", d)) { onLight([UInt8](p)) }
         case "account": onAccount(f("signedIn"), s("avatar", d))
