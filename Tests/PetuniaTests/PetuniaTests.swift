@@ -522,6 +522,20 @@ private func sheet(_ at: (Int) -> Int) -> Data {
     #expect(abs(p.elapsed - 20) < 0.5)
 }
 
+@MainActor @Test func oneSkipEachSecond() async throws {
+    let p = player()
+    p.receive(PageState(title: "A", artist: "B", time: 60, duration: 200, paused: true))
+    p.next()
+    #expect(p.elapsed == 0)
+    p.seek(60); p.next()
+    #expect(p.elapsed == 60)   // too soon
+    p.previous()
+    #expect(p.elapsed == 0)   // back to the start of the song, which is always allowed
+    try await Task.sleep(for: .seconds(1))
+    p.seek(60); p.next()
+    #expect(p.elapsed == 0)
+}
+
 @MainActor @Test func aPickedQualityLastsOneStayInVideo() async {
     let p = player()
     p.receive(PageState(title: "A", artist: "B", duration: 100, paused: false, hasVideo: true))

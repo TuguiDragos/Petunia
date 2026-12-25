@@ -169,6 +169,7 @@ func clock(_ seconds: Double) -> String {
         engine?.onStill = { [weak self] in self?.still = $0 }
         engine?.onComing = { [weak self] in self?.expect($0) }
         engine?.onMoves = { [weak self] in self?.clipMoves() }
+        engine?.onSkip = { [weak self] forward in forward ? self?.next() : self?.previous() }
         engine?.onStuck = { [weak self] in self?.unstick() }
         engine?.onSettled = { [weak self] in self?.clipReturns += 1 }
         engine?.onAuto = { [weak self] in self?.pickedLines = 0 }
@@ -503,8 +504,21 @@ func clock(_ seconds: Double) -> String {
         isPlaying.toggle(); setAnchor(elapsed)
         engine?.send(isPlaying ? "play" : "pause")
     }
-    func next() { engine == nil ? setAnchor(0) : engine!.send("next"); clipLeaves() }
-    func previous() { engine == nil ? setAnchor(0) : engine!.send("previous"); clipLeaves() }
+    @ObservationIgnored private var skipped: ContinuousClock.Instant?
+    /// One skip each second, no matter how fast you press.
+    private func maySkip() -> Bool {
+        if let skipped, .now - skipped < .seconds(1) { return false }
+        skipped = .now
+        return true
+    }
+    func next() {
+        guard !isAd, maySkip() else { return }
+        engine == nil ? setAnchor(0) : engine!.send("next"); clipLeaves()
+    }
+    func previous() {
+        guard !isAd, elapsed >= 2.5 || maySkip() else { return }   // later than this, it only goes back to the start of the song
+        engine == nil ? setAnchor(0) : engine!.send("previous"); clipLeaves()
+    }
     func seek(_ t: Double) {
         guard !isAd else { return }
         sought = (t, .now + .seconds(4), false)

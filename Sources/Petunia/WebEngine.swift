@@ -63,6 +63,7 @@ struct Navigation: WebPage.NavigationDeciding {
     var onAuto: () -> Void = {}
     var onComing: (PageState.Next) -> Void = { _ in }
     var onMoves: () -> Void = {}
+    var onSkip: (_ forward: Bool) -> Void = { _ in }
     /// The clip does not start.
     var onStuck: () -> Void = {}
     var onStill: (NSImage?) -> Void = { _ in }
@@ -171,6 +172,7 @@ struct Navigation: WebPage.NavigationDeciding {
         case "coming": onComing(.init(title: s("title", d), artist: s("artist", d), art: s("art", d)))
         case "moves": onMoves()
         case "stuck": onStuck()
+        case "skip": onSkip(n("way") > 0)
         case "still": onStill(Data(base64Encoded: s("jpeg", d)).flatMap(NSImage.init(data:)))
         case "light": if let p = Data(base64Encoded: s("points", d)) { onLight([UInt8](p)) }
         case "account": onAccount(f("signedIn"), s("avatar", d))

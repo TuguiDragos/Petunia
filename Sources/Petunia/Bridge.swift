@@ -7,7 +7,9 @@ enum Bridge {
       const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
       const ms = navigator.mediaSession, handlers = {};
       const original = ms.setActionHandler.bind(ms);
-      ms.setActionHandler = (action, fn) => { handlers[action] = fn; return original(action, fn); };
+      // Media keys and headphones go through Petunia, so they follow the same rule as its buttons.
+      const skips = { nexttrack: 1, previoustrack: -1 };
+      ms.setActionHandler = (action, fn) => { handlers[action] = fn; return original(action, fn && skips[action] ? () => post({ kind: 'skip', way: skips[action] }) : fn); };
 
       const video = () => $('ytmusic-player video') || $('video');
       const api = () => $('#movie_player');
