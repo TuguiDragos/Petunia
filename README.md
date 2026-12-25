@@ -39,6 +39,14 @@ You need a Mac with Apple silicon and macOS Tahoe 26 or later.
 2. Open the file you downloaded and drag Petunia into your Applications folder.
 3. Open Petunia and sign in to YouTube Music. You can also listen without an account.
 
+If you use [Homebrew](https://brew.sh), one command is enough:
+
+```bash
+brew install --cask tuguidragos/tap/petunia
+```
+
+To remove Petunia together with everything it keeps on your Mac, use `brew uninstall --cask --zap petunia`.
+
 I sign every release, and Apple scans it for malicious software before it gets to you. That is what notarized means.
 
 When there is a new version, Petunia tells you, and installs it only if you want it.
