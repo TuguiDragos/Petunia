@@ -74,6 +74,8 @@ A few small things that are good to know:
 - Point at the heart to save the song to a playlist or to share it.
 - Point at the speaker to change the volume, or click it to mute.
 - You can make new playlists and delete the ones you made. Petunia always asks before it deletes one.
+- Songs, clips and covers come straight from YouTube Music. Lyrics come only from YouTube and
+  [LRCLIB](https://lrclib.net), a free lyrics database. When a song has no clip or no lyrics there, Petunia has none either.
 - A clip often starts a little later than the song. Petunia moves the lyrics so that they still match.
 - Clips play in 720p unless you choose something else, and go lower by themselves when your connection is slow.
 - You can turn off lyrics or video in Settings. Without video, Petunia uses much less of your internet connection, and
@@ -212,8 +214,8 @@ No. Petunia plays your music from YouTube Music and does not save it.
 
 <br>
 
-The lyrics come from a free database, and some songs are missing from it. Sometimes only the words are known, without
-their timing. Petunia then shows them as plain text.
+Lyrics come only from YouTube and LRCLIB, a free lyrics database, and some songs are missing from both. Sometimes only
+the words are known, without their timing. Petunia then shows them as plain text.
 
 </details>
 
