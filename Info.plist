@@ -21,5 +21,6 @@
 <key>SUAllowsAutomaticUpdates</key><false/>
 <key>SUAllowsPackageUpdates</key><false/>
 <key>SURequireSignedFeed</key><true/>
+<key>SURequireFeedBundleIdentifier</key><true/>
 <key>SUVerifyUpdateBeforeExtraction</key><true/>
 </dict></plist>
