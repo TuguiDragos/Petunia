@@ -222,6 +222,12 @@ struct ShelfNames: View {
         .lit(picked, names: names, first: first, way: middle - first.midX, shows: chosen.map(shown.contains) == true) { HStack(spacing: 8) { ForEach(shelves) { Name(title: $0.title).foregroundStyle(.black) } } }
         .modifier(Slide(x: at, now: now))
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).frame(height: 32)
+        // The names stay between the arrows, even when you scroll fast.
+        .mask(alignment: .leading) {
+            let width = most + 12, edge = 6 / width
+            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: edge), .init(color: .black, location: 1 - edge), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing)
+                .frame(width: width).offset(x: center - width / 2)
+        }
         .overlay(alignment: .leading) {
             // The arrows move together with the names.
             ZStack(alignment: .leading) {
@@ -406,20 +412,25 @@ extension Animation {
 
 struct SearchView: View {
     @Environment(Player.self) private var player
+    @Environment(\.margin) private var margin
     @FocusState private var typing: Bool
     var body: some View {
         @Bindable var player = player
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.white.opacity(0.6))
-                TextField("Songs, albums, artists", text: $player.query).textFieldStyle(.plain).font(.system(size: 24, weight: .semibold)).focused($typing)
-                    .onSubmit { player.runSearch() }
-                if !player.query.isEmpty {
-                    Button("Clear", systemImage: "xmark.circle.fill") { player.query = "" }.buttonStyle(IconStyle(reach: 36)).foregroundStyle(.white.opacity(0.5)).padding(-11.5)
+            // When Up Next opens, only the right edge moves. The text field changes at once, so it stays smooth.
+            Column(margin: margin, most: 640, taken: player.queueOpen ? Dock.queue : 0) { Capsule().fill(.white.opacity(0.1)).frame(height: 56).overlay(alignment: .trailing) { clear } }
+                .overlay {
+                    Column(margin: margin, most: 640, taken: player.queueTakesRoom ? Dock.queue : 0) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.white.opacity(0.6))
+                            TextField("Songs, albums, artists", text: $player.query).textFieldStyle(.plain).font(.system(size: 24, weight: .semibold)).focused($typing)
+                                .onSubmit { player.runSearch() }
+                        }
+                        .padding(.leading, 22).padding(.trailing, 56).frame(height: 56)
+                    }
+                    .transaction(value: player.queueTakesRoom) { $0.animation = nil }
                 }
-            }
-            .padding(.horizontal, 22).frame(height: 56).background(.white.opacity(0.1), in: .capsule)
-            .frame(maxWidth: 640).padding(.top, 68).besideQueue(player.queueOpen)
+                .padding(.top, 68)
             if let e = player.results { PageBody(entry: e, top: 18, paired: true, empty: .init("No results", "Try another spelling, or fewer words.")) }
             else if let g = player.genres { PageBody(entry: g, top: 18) }
             else { Spacer() }
@@ -430,6 +441,11 @@ struct SearchView: View {
         .task(id: player.query) {
             try? await Task.sleep(for: .milliseconds(650))
             if !Task.isCancelled { player.runSearch() }
+        }
+    }
+    @ViewBuilder private var clear: some View {
+        if !player.query.isEmpty {
+            Button("Clear", systemImage: "xmark.circle.fill") { player.query = "" }.buttonStyle(IconStyle(reach: 36)).foregroundStyle(.white.opacity(0.5)).padding(.trailing, 10)
         }
     }
 }

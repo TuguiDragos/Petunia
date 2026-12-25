@@ -65,14 +65,15 @@ private struct CoverPlace: ViewModifier {
 /// The content of a page. When Up Next opens, only its right edge moves, like the player below.
 struct Column: Layout {
     let margin: CGFloat
+    var most: CGFloat = 1040
     var taken: CGFloat
     var animatableData: CGFloat { get { taken } set { taken = newValue } }
     private func edges(_ width: CGFloat) -> (left: CGFloat, width: CGFloat) {
-        let whole = max(min(width - 2 * margin, 1040), 0), left = (width - whole) / 2
+        let whole = max(min(width - 2 * margin, most), 0), left = (width - whole) / 2
         return (left, max(min(whole, width - taken - 48 - left), 0))
     }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? 1040
+        let width = proposal.width ?? most
         return CGSize(width: width, height: subviews.first?.sizeThatFits(.init(width: edges(width).width, height: proposal.height)).height ?? 0)
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
