@@ -47,6 +47,9 @@ brew install --cask tuguidragos/tap/petunia
 
 To remove Petunia together with everything it keeps on your Mac, use `brew uninstall --cask --zap petunia`.
 
+If you only move Petunia to the Trash, its settings and your account stay on your Mac. Sign out first, and your account
+goes too.
+
 I sign every release, and Apple scans it for malicious software before it gets to you. That is what notarized means.
 
 When there is a new version, Petunia tells you, and installs it only if you want it.
@@ -192,6 +195,9 @@ and Petunia keeps it open out of sight, because that is where your music comes f
 For the last row, I left a playlist running as video for a whole morning, one clip after another. The memory went up and
 down as the clips changed, and it did not keep growing: at the end, the page of YouTube Music was only about 50 MB larger
 than in a Petunia I had just opened.
+
+If you want it to use less, choose a lower quality for the clip, or turn off Video in Settings when you only want to
+listen.
 
 I measured both the memory and the speed on a MacBook Air with an M3 chip and 16 GB of memory, in December 2026, with the
 same account. The page alone was opened in the same engine that Safari uses.
