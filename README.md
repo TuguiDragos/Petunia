@@ -269,7 +269,9 @@ Did something go wrong? In Petunia, choose Help > Report an Issue… and your ve
 [report it here](https://github.com/TuguiDragos/Petunia/issues/new?template=bug_report.yml). A picture or a short video helps a lot.
 
 Do you have a question or an idea? [Start a discussion](https://github.com/TuguiDragos/Petunia/discussions/new?category=general). I would love to hear it.
-Pull requests are welcome too.
+
+Do you want to fix something yourself? Fixes for bugs of any kind and for stability are welcome.
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to send one.
 
 ## The person behind Petunia
 
