@@ -62,7 +62,7 @@ func clock(_ seconds: Double) -> String {
     private(set) var libraryPages: [LibraryTab: CatalogEntry] = [:]
     var showQueue = false
     /// Up Next closes during ads, so that Skip is always visible.
-    /// First the pages make room for Up Next, then it slides in. The heavy work is done before anything moves.
+    /// Up Next is made first, and then it slides in, so nothing heavy happens while it moves.
     var queueTakesRoom: Bool { showQueue && hasTrack && !isAd }
     private(set) var queueOpen = false
     func moveQueue() async {

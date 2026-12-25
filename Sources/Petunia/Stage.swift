@@ -9,6 +9,8 @@ extension EnvironmentValues {
     @Entry var docked = false
     /// The room at the sides of a page. In full screen it is enough for the menu on the left.
     @Entry var margin: CGFloat = 48
+    /// How far the right edge of a list still has to go while Up Next opens or closes.
+    @Entry var toEdge: CGFloat = 0
 }
 enum CoverSpot {
     case dock, song, clip, deck
@@ -68,6 +70,8 @@ struct Column: Layout {
     var most: CGFloat = 1040
     var taken: CGFloat
     var animatableData: CGFloat { get { taken } set { taken = newValue } }
+    /// How much narrower the content gets in a page this wide.
+    func loss(_ width: CGFloat) -> CGFloat { max(min(width - 2 * margin, most), 0) - edges(width).width }
     private func edges(_ width: CGFloat) -> (left: CGFloat, width: CGFloat) {
         let whole = max(min(width - 2 * margin, most), 0), left = (width - whole) / 2
         return (left, max(min(whole, width - taken - 48 - left), 0))
@@ -81,45 +85,9 @@ struct Column: Layout {
         subviews.first?.place(at: CGPoint(x: bounds.minX + e.left, y: bounds.minY), proposal: .init(width: e.width, height: proposal.height))
     }
 }
-/// Fades from the old look of a list to the new one, without laying it out again for every frame.
-private struct Melt: NSViewRepresentable {
-    let taken: Bool
-    func makeCoordinator() -> Before { Before(taken: taken) }
-    func makeNSView(context: Context) -> NSView { NSView() }
-    func updateNSView(_ view: NSView, context: Context) {
-        let before = context.coordinator
-        guard before.taken != taken else { return }
-        before.taken = taken
-        guard let list = view.enclosingScrollView else { return }
-        let melt = CATransition()
-        melt.duration = 0.35
-        list.layer?.add(melt, forKey: "melt")
-        before.keepPlace(in: list)
-    }
-    /// Keeps your place in the list when its width changes.
-    @MainActor final class Before {
-        var taken: Bool
-        private var wide = 0.0, narrow: Double?
-        init(taken: Bool) { self.taken = taken }
-        func keepPlace(in list: NSScrollView) {
-            let y = list.contentView.bounds.minY, length = list.documentView?.frame.height ?? 0, open = taken
-            if open { (wide, narrow) = (y, nil) } else if narrow.map({ abs(y - $0) < 1 }) != true { return }   // you scrolled in the meantime
-            Task {
-                try? await Task.sleep(for: .milliseconds(20))   // the new length is known after the next frame
-                let now = list.documentView?.frame.height ?? 0
-                guard open == taken, length > 0 else { return }
-                let place = !open ? wide : abs(now / length - 1) > 0.1 ? wide * now / length : list.contentView.bounds.minY
-                if open { narrow = place }
-                list.contentView.scroll(to: CGPoint(x: 0, y: place)); list.reflectScrolledClipView(list.contentView)
-            }
-        }
-    }
-}
 extension View {
     /// Keeps something in the middle when Up Next opens.
     func besideQueue(_ open: Bool) -> some View { padding(.trailing, open ? Dock.queue : 0) }
-    /// The list gets its new width at once, and the old look fades into the new one.
-    func melts(_ taken: Bool) -> some View { background { Melt(taken: taken) }.transaction(value: taken) { $0.animation = nil } }
     /// The shadow of a simple shape. A shadow made from the picture would be drawn again for every frame.
     func castsShadow(radius: CGFloat, _ strength: Double = 1) -> some View {
         background { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.black.shadow(.drop(color: .black.opacity(0.45), radius: 36, y: 20))).opacity(strength) }

@@ -528,20 +528,24 @@ struct PageBody: View {
     var empty = EmptyNote("Nothing here yet")
     @State private var scrolls = true
     @State private var ending = false
+    @State private var width = 0.0
     private var bottom: CGFloat { docked ? 200 : 50 }
 
     var body: some View {
         let palette = palette ?? player.palette
         // The cover and the name are already known from what was clicked, so they show before the rest.
         if let page = entry.page ?? (entry.loading && entry.header?.art.isEmpty == false ? CatalogPage() : nil) {
+            let list = isList(page), side = margin + (scrolls ? 0 : NSScroller.lane / 2), taken = list && player.queueTakesRoom ? Dock.queue : 0
+            // The list gets its new width at once, and only its right edge slides. Otherwise every title would be drawn again for each frame.
+            let way = list && player.queueTakesRoom != player.queueOpen ? Column(margin: side, taken: Dock.queue).loss(width) * (player.queueOpen ? -1 : 1) : 0
             ScrollView {
                 // A scroll bar that is always visible takes room on one side. This keeps the content in the middle.
-                Column(margin: margin + (scrolls ? 0 : NSScroller.lane / 2), taken: player.queueTakesRoom ? Dock.queue : 0) {
+                Column(margin: side, taken: taken) {
                     // These cards all have the same size, so the exact height of the page is known from the start.
                     if page.sections.first?.style == .buttons { VStack(alignment: .leading, spacing: 34) { rows(page, palette) } }
                     else { LazyVStack(alignment: .leading, spacing: 34) { rows(page, palette) } }
                 }
-                .padding(.top, top).padding(.bottom, bottom).melts(player.queueTakesRoom)
+                .padding(.top, top).padding(.bottom, bottom).transaction(value: taken) { $0.animation = nil }.environment(\.toEdge, way)
                 .offset(x: scrolls ? NSScroller.lane / 2 : 0)
             }
             .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height > $0.containerSize.height } action: { scrolls = $1 }
@@ -550,6 +554,7 @@ struct PageBody: View {
             .onChange(of: ending && !entry.loading ? page.next.first : nil, initial: true) { if $1 != nil { player.loadMore(entry) } }
             .animation(.smooth(duration: 0.25), value: entry.page == nil)
             .id(entry.address)
+            .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
             .mask {
                 VStack(spacing: 0) {
                     if top > 40 { Color.clear.frame(height: 44); LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 36) }
@@ -561,7 +566,7 @@ struct PageBody: View {
             }
             // Cards on the right fade out before Up Next. The scroll bar stays visible.
             .mask {
-                let open = player.queueOpen
+                let open = list && player.queueOpen
                 HStack(spacing: 0) {
                     Color.black
                     LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: open ? 28 : 0)
@@ -579,6 +584,12 @@ struct PageBody: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).besideQueue(player.queueOpen)
         }
+    }
+
+    /// A list of songs makes room for Up Next. A page full of cards stays as it is, and Up Next comes over it.
+    private func isList(_ page: CatalogPage) -> Bool {
+        let all = page.sections.filter { !$0.items.isEmpty }
+        return all.isEmpty || !paired && all[0].style != .cards && all.allSatisfy { !$0.people && [.tracks, .episodes, .cards].contains($0.style) }
     }
 
     @ViewBuilder private func rows(_ page: CatalogPage, _ palette: Palette) -> some View {
@@ -663,7 +674,7 @@ struct SectionView: View {
                             ArrowButton(title: "Previous", symbol: "chevron.left") { move(-1) }.disabled(row.x < 1)
                             ArrowButton(title: "Next", symbol: "chevron.right") { move(1) }.disabled(row.x > row.end - 1)
                         }
-                        .padding(-4)
+                        .padding(-4).atEdge()
                     }
                 }
             }
@@ -760,9 +771,26 @@ private struct RowArt: View {
     }
 }
 private extension View {
-    func row(now: Bool, hover: Bool, in list: Namespace.ID, radius: CGFloat = 12) -> some View {
-        background(.white.opacity(hover ? 0.05 : 0), in: .rect(cornerRadius: radius))
-            .background { if now { RoundedRectangle(cornerRadius: radius).fill(.white.opacity(0.13)).matchedGeometryEffect(id: "now", in: list) } }.contentShape(.rect)
+    func row(now: Bool, hover: Bool, in list: Namespace.ID, radius: CGFloat = 12) -> some View { modifier(RowLight(now: now, hover: hover, list: list, radius: radius)) }
+    func atEdge() -> some View { modifier(AtEdge()) }
+}
+/// Stays at the right edge of the list while Up Next opens or closes.
+private struct AtEdge: ViewModifier {
+    @Environment(\.toEdge) private var toEdge
+    func body(content: Content) -> some View { content.offset(x: toEdge) }
+}
+private struct RowLight: ViewModifier {
+    let now: Bool, hover: Bool, list: Namespace.ID, radius: CGFloat
+    @Environment(\.toEdge) private var toEdge
+    func body(content: Content) -> some View {
+        content.background {
+            ZStack {
+                if now { RoundedRectangle(cornerRadius: radius).fill(.white.opacity(0.13)).matchedGeometryEffect(id: "now", in: list) }
+                RoundedRectangle(cornerRadius: radius).fill(.white.opacity(hover ? 0.05 : 0))
+            }
+            .padding(.trailing, -toEdge)
+        }
+        .contentShape(.rect)
     }
 }
 
@@ -795,10 +823,13 @@ struct TrackRow: View {
                     if !item.subtitle.isEmpty { Glide(Text(item.subtitle).font(.callout).foregroundStyle(.white.opacity(now ? 0.8 : 0.62)), pointed: hover) }
                 }
                 Spacer(minLength: 12)
-                if hover, player.canSave(item) {
-                    Button("Save to Playlist", systemImage: "plus") { player.save(item) }.buttonStyle(IconStyle(reach: 32)).foregroundStyle(.white.opacity(0.8)).help("Save to Playlist").transition(.opacity)
+                Group {
+                    if hover, player.canSave(item) {
+                        Button("Save to Playlist", systemImage: "plus") { player.save(item) }.buttonStyle(IconStyle(reach: 32)).foregroundStyle(.white.opacity(0.8)).help("Save to Playlist").transition(.opacity)
+                    }
+                    Text(item.length).monospacedDigit().foregroundStyle(.white.opacity(now ? 0.8 : 0.55))
                 }
-                Text(item.length).monospacedDigit().foregroundStyle(.white.opacity(now ? 0.8 : 0.55))
+                .atEdge()
             }
             .padding(.horizontal, 12).frame(height: 58).row(now: now, hover: hover, in: list)
         }
@@ -826,10 +857,13 @@ struct EpisodeRow: View {
                     Text(item.subtitle).font(.callout).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
                 }
                 Spacer(minLength: 12)
-                if hover, player.canSave(item) {
-                    Button("Save to Playlist", systemImage: "plus") { player.save(item) }.buttonStyle(IconStyle(reach: 32)).foregroundStyle(.white.opacity(0.8)).help("Save to Playlist").transition(.opacity)
+                Group {
+                    if hover, player.canSave(item) {
+                        Button("Save to Playlist", systemImage: "plus") { player.save(item) }.buttonStyle(IconStyle(reach: 32)).foregroundStyle(.white.opacity(0.8)).help("Save to Playlist").transition(.opacity)
+                    }
+                    Text(item.length).monospacedDigit().foregroundStyle(.white.opacity(0.55)).fixedSize()
                 }
-                Text(item.length).monospacedDigit().foregroundStyle(.white.opacity(0.55)).fixedSize()
+                .atEdge()
             }
             .multilineTextAlignment(.leading).padding(12).row(now: now, hover: hover, in: list, radius: 16)
         }
