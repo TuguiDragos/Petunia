@@ -311,9 +311,7 @@ func clock(_ seconds: Double) -> String {
         var lit = (rows: Array(repeating: 0, count: h), columns: Array(repeating: 0, count: w)), frames = 0
         for sheet in sheets {
             guard let source = CGImageSourceCreateWithData(sheet as CFData, nil), let i = CGImageSourceCreateImageAtIndex(source, 0, nil) else { continue }
-            var px = [UInt8](repeating: 0, count: i.width * i.height)
-            CGContext(data: &px, width: i.width, height: i.height, bitsPerComponent: 8, bytesPerRow: i.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)?
-                .draw(i, in: CGRect(x: 0, y: 0, width: i.width, height: i.height))
+            let px = i.gray(i.width, i.height)
             for top in stride(from: 0, through: i.height - h, by: h) { for left in stride(from: 0, through: i.width - w, by: w) {
                 var bright = (rows: Array(repeating: 0, count: h), columns: Array(repeating: 0, count: w))
                 for y in 0..<h { for x in 0..<w where px[(top + y) * i.width + left + x] > 32 { bright.rows[y] += 1; bright.columns[x] += 1 } }
@@ -343,8 +341,7 @@ func clock(_ seconds: Double) -> String {
     nonisolated static func moves(_ sheet: Data) -> Bool {
         guard let source = CGImageSourceCreateWithData(sheet as CFData, nil), let i = CGImageSourceCreateImageAtIndex(source, 0, nil), i.width >= 100, i.height >= 100 else { return true }
         let (w, h) = (i.width, i.height), (fw, fh) = (w / 10, h / 10)
-        var px = [UInt8](repeating: 0, count: w * h)
-        CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)?.draw(i, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let px = i.gray(w, h)
         func change(_ a: Int, _ b: Int) -> Int {
             func at(_ n: Int, _ x: Int, _ y: Int) -> Int { Int(px[((n / 10) * fh + y) * w + (n % 10) * fw + x]) }
             return (0..<fw * fh).count { abs(at(a, $0 % fw, $0 / fw) - at(b, $0 % fw, $0 / fw)) > 24 }

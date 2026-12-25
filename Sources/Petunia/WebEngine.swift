@@ -238,10 +238,7 @@ enum ArtSize: Int, Sendable { case row = 160, tile = 240, card = 640, large = 12
     nonisolated static func cover(in image: CGImage) -> CGRect? {
         guard Double(image.width) > Double(image.height) * 1.6 else { return nil }
         let h = 180, w = image.width * h / image.height, middle = w / 2
-        var px = [UInt8](repeating: 0, count: w * h)
-        guard let c = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
-        c.interpolationQuality = .high
-        c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let px = image.gray(w, h)
         func step(_ x: Int, _ y: Int, _ x2: Int, _ y2: Int) -> Int { abs(Int(px[y * w + x]) - Int(px[y2 * w + x2])) }
         var best = (edge: 0.0, inset: 0)
         for d in 4...36 {   // the edges of the cover are sharp on all four sides
@@ -283,5 +280,18 @@ enum ArtSize: Int, Sendable { case row = 160, tile = 240, card = 640, large = 12
             }
         }
         return nil
+    }
+}
+
+extension CGImage {
+    /// The picture in shades of gray, one byte for each point. The drawing has to stay inside the closure, where the memory is still ours.
+    nonisolated func gray(_ width: Int, _ height: Int) -> [UInt8] {
+        var points = [UInt8](repeating: 0, count: width * height)
+        points.withUnsafeMutableBytes {
+            let c = CGContext(data: $0.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+            c?.interpolationQuality = .high
+            c?.draw(self, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        return points
     }
 }
