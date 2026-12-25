@@ -1,0 +1,109 @@
+import SwiftUI
+
+struct DiscoverView: View {
+    @Environment(Player.self) private var player
+    @Environment(\.margin) private var margin
+    @State private var picked = 0
+    @State private var shelfID = 0   // the shelf on screen: it changes once its covers are ready
+    @State private var focused: Int?
+    @State private var palette = Palette.idle
+    @State private var slow = false
+    @State private var names = NamesOpen.none
+    @Environment(\.coverFlying) private var flying
+
+    private var shelf: CatalogSection? { player.shelves.first { $0.id == shelfID } ?? player.shelves.first }
+
+    var body: some View {
+        ZStack {
+            Backdrop(palette: palette)
+            if player.needsConsent || slow { trouble } else { content }
+        }
+        .onChange(of: player.opened) { if !player.opened { (picked, shelfID, focused, slow) = (0, 0, nil, false) } }
+        .task(id: "\(player.shelves.isEmpty) \(slow)") {
+            if let s = player.shelves.first {
+                guard !player.opened else { return }
+                await covers(of: s, within: .seconds(2))
+                withAnimation(.smooth(duration: 0.6)) { player.opened = true }
+            } else {
+                try? await Task.sleep(for: .seconds(15))
+                if !Task.isCancelled { withAnimation { slow = true; player.opened = true } }   // the page with Try Again shows up
+            }
+        }
+        .task(id: player.opened) {   // after the covers have opened, and with enough names to fill the row
+            names = .none
+            guard player.opened else { return }
+            let end = ContinuousClock.now + .seconds(0.9)
+            try? await Task.sleep(for: .seconds(0.4))
+            while player.moreShelves, player.shelves.count < 8, ContinuousClock.now < end, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(30)) }
+            if Task.isCancelled { return }
+            names = .one
+            try? await Task.sleep(for: .seconds(0.3))
+            if !Task.isCancelled { names = .all }
+        }
+        .task(id: picked) {
+            guard picked != shelfID, let s = player.shelves.first(where: { $0.id == picked }) else { return }
+            await covers(of: s, within: .seconds(1))
+            if !Task.isCancelled { withAnimation(.smooth) { shelfID = picked; focused = nil } }
+        }
+    }
+
+    /// So the deck does not open on empty cards. It never waits long.
+    private func covers(of shelf: CatalogSection, within limit: Duration) async {
+        let front = shelf.items.indices.filter { abs($0 - shelf.items.count / 2) <= 2 }.map { shelf.items[$0].art }
+        for a in front { Task { await ImageLoader.load(a, .large) } }
+        let end = ContinuousClock.now + limit
+        while ContinuousClock.now < end, !Task.isCancelled, !front.allSatisfy({ ImageLoader.ready($0, .large) != nil }) { try? await Task.sleep(for: .milliseconds(40)) }
+    }
+
+    @ViewBuilder private var trouble: some View {
+        if player.needsConsent { Welcome() } else {
+            VStack(spacing: 14) {
+                Text("YouTube Music is not responding").font(.system(size: 28, weight: .bold)).fontWidth(.expanded)
+                Text("Check your connection and try again.").foregroundStyle(.white.opacity(0.7))
+                Button("Try Again") { slow = false; player.opened = false; player.engine?.start() }.buttonStyle(QuietStyle(height: 40))
+            }
+        }
+    }
+
+    private var content: some View {
+        let shelf = player.opened ? shelf : nil, items = shelf?.items ?? []
+        let item = items.first { $0.id == focused } ?? (items.isEmpty ? nil : items[items.count / 2])
+        return VStack(spacing: 0) {
+            Chips(items: player.shelves, title: \.title, selected: { $0.id == picked }, centered: true, names: names, more: player.moreShelves) { picked = $0.id }
+                .frame(maxWidth: 1040).padding(.horizontal, margin).padding(.top, 72).allowsHitTesting(names == .all)
+            Spacer(minLength: 10)
+            ZStack {
+                if let shelf {
+                    // A cover that is flying is hidden here, so it is seen only once.
+                    Deck(items: items, start: items.count / 2, lifted: flying && (player.carded || !player.mode.isStage) && item?.art == player.artURL, lands: player.carded) { i in if items.indices.contains(i) { focused = items[i].id } } onChosen: { i in
+                        let item = items[i]   // songs have no page of their own
+                        item.open.isEmpty ? player.launch(item, palette) : player.open(item)
+                    }
+                    .id(shelf.id).transition(.after)
+                    GeometryReader { g in
+                        let side = DeckView.side(g.size.height)
+                        Color.clear.frame(width: side, height: side).coverSpot(.deck, radius: DeckView.corner(side)).position(x: g.size.width / 2, y: g.size.height / 2)
+                    }
+                    .allowsHitTesting(false)
+                } else {
+                    Bloom().padding(.vertical, 40).transition(.scale(scale: 0.5).combined(with: .opacity))
+                }
+            }
+            .frame(minHeight: 200, maxHeight: 400)
+            VStack(spacing: 4) {
+                // Always the same height, so the covers never change size.
+                ZStack { Glide(Text(item?.title ?? " ").font(.system(size: 34, weight: .bold)).fontWidth(.expanded)).id(item?.title).transition(.after) }.frame(maxWidth: 660).frame(height: 42)
+                ZStack { Glide(Text(item?.subtitle ?? " ").font(.title3).foregroundStyle(.white.opacity(0.75))).id(item?.subtitle).transition(.after) }.frame(maxWidth: 660).frame(height: 24)
+            }
+            .animation(.smooth(duration: 0.28), value: item?.id).padding(.horizontal, 60).padding(.top, 24)
+            Spacer(minLength: 10)
+            Color.clear.frame(height: 138)   // room for the player, even before it shows up
+        }
+        .onChange(of: item?.art) { if item?.art != player.artURL { player.leaveCard() } }
+        .task(id: item?.art) {
+            guard let a = item?.art, let i = await ImageLoader.load(a, .large) else { return }
+            let p = await Palette.of(i)
+            if !Task.isCancelled { withAnimation(.smooth(duration: 0.8)) { palette = p } }
+        }
+    }
+}

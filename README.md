@@ -1,0 +1,297 @@
+<p align="center">
+  <img src="readme-assets/petunia-icon.png" width="128" alt="Petunia app icon: a record with the petals of a petunia">
+</p>
+
+<h1 align="center">Petunia</h1>
+
+<p align="center">
+  <strong>YouTube Music, at home on your Mac.</strong><br>
+  Your songs, your playlists and your recommendations in a real Mac app, in the colors of whatever is playing.
+</p>
+
+<p align="center">
+  <a href="https://github.com/TuguiDragos/Petunia/releases/latest"><img src="https://img.shields.io/badge/Download-201F1D?style=flat&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRjJDODc5IiBzdHJva2Utd2lkdGg9IjEuOSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNMTIgNHYxMU03LjUgMTAuNSAxMiAxNWw0LjUtNC41TTUgMTkuNWgxNCIvPjwvZz48L3N2Zz4%3D" height="30" alt="Download the latest release"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/Signed%20and%20notarized-201F1D?style=flat&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRjJDODc5IiBzdHJva2Utd2lkdGg9IjEuOSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48Y2lyY2xlIGN4PSIxMiIgY3k9IjEyIiByPSI4LjgiLz48cGF0aCBkPSJtOCAxMi40IDIuOCAyLjggNS40LTYiLz48L2c%2BPC9zdmc%2B" height="30" alt="Signed with a Developer ID and notarized by Apple"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/macOS%2026%20or%20later-201F1D?style=flat&logo=apple&logoColor=F2C879" height="30" alt="Requires macOS 26 or later"></a>
+  <a href="#build-it-yourself"><img src="https://img.shields.io/badge/Written%20in%20SwiftUI-201F1D?style=flat&logo=swift&logoColor=F2C879" height="30" alt="Written in SwiftUI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/GPL%203.0-201F1D?style=flat&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRjJDODc5IiBzdHJva2Utd2lkdGg9IjEuNyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNMTIgMy41djE2LjVNOCAyMGg4TTQuNSA3aDE1Ii8%2BPHBhdGggZD0iTTQuNSA3IDIgMTMuNWg1eiIvPjxwYXRoIGQ9Ik0xOS41IDcgMTcgMTMuNWg1eiIvPjwvZz48L3N2Zz4%3D" height="30" alt="License: GNU GPL 3.0"></a>
+</p>
+
+<p align="center">
+  <img src="readme-assets/petunia-up-next.webp" width="900" alt="Petunia playing a song. The cover is in the middle of a window that has turned violet like the picture, the player is below it, and the list of songs that follow is open on the right">
+</p>
+
+**It is much faster than the browser.** Albums and playlists open about twice as fast as on the YouTube Music page, and a
+long list like Liked Music opens about four times as fast. [See what I measured](#questions).
+
+**Your account stays strictly on your Mac.** You sign in with Google, and only your Mac remembers it. I cannot see your
+email address, what you watch or how you use the app.
+
+## Install
+
+> [!CAUTION]
+> Petunia does not bypass ads and does not hide them. They play in full, just as they do on YouTube Music. For a
+> pleasant and complete experience, I recommend that you keep a YouTube Premium or YouTube Music Premium subscription.
+
+You need a Mac with Apple silicon and macOS Tahoe 26 or later.
+
+1. Download Petunia from the [latest release](https://github.com/TuguiDragos/Petunia/releases/latest).
+2. Open the file you downloaded and drag Petunia into your Applications folder.
+3. Open Petunia and sign in to YouTube Music. You can also listen without an account.
+
+I sign every release, and Apple scans it for malicious software before it gets to you. That is what notarized means.
+
+## What you can do with it
+
+Petunia takes YouTube Music out of the browser tab and gives it an app of its own. It works with the Dock, the menu bar
+and the Now Playing controls of your Mac, and the music keeps playing after you close the window.
+
+When you just want to listen, leave the mouse still. After two seconds the buttons step aside and only the song stays
+on the screen. Move the mouse and they come back.
+
+<table>
+  <tr valign="top">
+    <td colspan="2"><img src="readme-assets/petunia-video.webp" alt="The clip of a song in the middle of the window, with its blue and gray spreading softly around it and the player below"><br><strong>Video</strong><br>Watch the clip while its colors spread softly around it. Choose the quality you like, up to 4K when the clip has it, or let it fill the whole screen.</td>
+  </tr>
+  <tr valign="top">
+    <td width="50%"><img src="readme-assets/petunia-lyrics.webp" alt="Lyrics beside the cover, with the line that is being sung lit up word by word"><br><strong>Lyrics</strong><br>The words light up as they are sung. Click a line to jump to it.</td>
+    <td width="50%"><img src="readme-assets/petunia-video-up-next.webp" alt="A clip with the list of songs that follow open beside it"><br><strong>Up Next</strong><br>See what comes next, and click any song to play it now.</td>
+  </tr>
+  <tr valign="top">
+    <td><img src="readme-assets/petunia-discover.webp" alt="Discover, with covers fanned out like cards"><br><strong>Discover</strong><br>Go through your recommendations like a deck of cards.</td>
+    <td><img src="readme-assets/petunia-search.webp" alt="Search results for an artist, with the best match first"><br><strong>Search</strong><br>Find songs, albums, artists, clips, playlists and podcasts.</td>
+  </tr>
+  <tr valign="top">
+    <td><img src="readme-assets/petunia-moods-and-genres.webp" alt="Moods and genres as colored cards with covers"><br><strong>Moods and genres</strong><br>Not sure what to play? Start from how you feel.</td>
+    <td><img src="readme-assets/petunia-album.webp" alt="The page of an album, with its cover and its songs"><br><strong>Albums</strong><br>Albums, artists and playlists each have a page of their own.</td>
+  </tr>
+</table>
+
+A few small things that are good to know:
+
+- Point at the heart to save the song to a playlist or to share it.
+- Point at the speaker to change the volume, or click it to mute.
+- You can make new playlists and delete the ones you made. Petunia always asks before it deletes one.
+- A clip often starts a little later than the song. Petunia moves the lyrics so that they still match.
+- Clips play in 720p unless you choose something else, and go lower by themselves when your connection is slow.
+- You can turn off lyrics or video in Settings. Without video, Petunia uses much less of your internet connection, and
+  the music sounds the same.
+
+## Your account and your privacy
+
+- You sign in on the real Google page, and Petunia shows you its address. It never reads or keeps your password.
+- What keeps you signed in stays on your Mac. Sign Out deletes it.
+- YouTube Music still knows what you play, just as it does in a browser. I do not.
+- To find lyrics, Petunia sends the title, the artist and the length of the song to [LRCLIB](https://lrclib.net), a free
+  lyrics database. If you turn off lyrics in Settings, nothing is sent.
+- Covers are kept on your Mac, up to 200 MB, so that they open faster. Sign Out deletes them. The covers of moods and
+  genres are kept separately, are not tied to your account, and are renewed when they are more than a week old.
+- Petunia has no analytics. Apart from YouTube Music and the lyrics, it does not send anything anywhere.
+
+## Shortcuts
+
+<details>
+<summary><strong>Show all the shortcuts</strong></summary>
+
+<br>
+
+| Keys | What they do |
+|---|---|
+| Space, ⌘P | Play or pause |
+| ⌘. | Stop |
+| ⌘← ⌘→ | Previous or next song |
+| ⌘↑ ⌘↓ | Louder or quieter |
+| ⌥⌘↓ | Mute |
+| ← → | Go 5 seconds back or forward, while you look at the song |
+| ↑ ↓ | Louder or quieter, while you look at the song |
+| ⇧⌘S | Shuffle |
+| ⌘R | Repeat |
+| ⌘L | Like the song |
+| ⌘S | Save the song to a playlist |
+| ⇧⌘L | Show or hide the lyrics |
+| ⌘U | Show or hide Up Next |
+| ⌘F | Search |
+| ⌘[ | Go back |
+| ⌘1 to ⌘5 | Move between screens |
+| ⌘N | New playlist |
+| Esc | Leave full screen |
+
+</details>
+
+## Questions
+
+<details>
+<summary><strong>Do I need a YouTube Premium subscription?</strong></summary>
+
+<br>
+
+No, Petunia works without one too. You will hear and see ads, just as you do on YouTube Music. I still recommend a
+subscription, because it is much nicer to listen without interruptions.
+
+</details>
+
+<details>
+<summary><strong>Is it really faster than the browser?</strong></summary>
+
+<br>
+
+Yes. This is how long it took from the click until the songs were on the screen:
+
+| What I opened | YouTube Music page | Petunia |
+|---|---|---|
+| An album | 0.6 s | 0.3 s |
+| A short playlist | 0.6 s | 0.3 s |
+| Liked Music, a long list | 4.5 s | 1.1 s |
+| The library | 0.7 s | 0.6 s |
+
+Both wait for the same answer from YouTube Music. Petunia then has much less to draw. Going back to a page you have
+already seen is instant in both.
+
+</details>
+
+<details>
+<summary><strong>Why does it need macOS 26 or later?</strong></summary>
+
+<br>
+
+Petunia uses parts of macOS that Apple added only in version 26: the web engine for SwiftUI apps, which plays your music,
+and the glass that the buttons are made of. Older versions of macOS do not have them, so Petunia cannot open there. I
+tried to build it for macOS 15 and macOS 14 too, and it is not possible.
+
+</details>
+
+<details>
+<summary><strong>How much memory does it use?</strong></summary>
+
+<br>
+
+About as much as YouTube Music in a browser tab, plus around 200 MB for the app itself. YouTube Music is a heavy page,
+and Petunia keeps it open out of sight, because that is where your music comes from.
+
+| What I measured | Memory | Processor, out of one core |
+|---|---|---|
+| The YouTube Music page alone, playing a song | 505 MB | 8% |
+| Petunia, just opened, playing the same song | 708 MB | 11% |
+| Petunia after 5 hours and 44 minutes of video, on the whole screen | 1.1 GB | 34% |
+
+For the last row, I left a playlist running as video for a whole morning, one clip after another. The memory went up and
+down as the clips changed, and it did not keep growing: at the end, the page of YouTube Music was only about 50 MB larger
+than in a Petunia I had just opened.
+
+I measured both the memory and the speed on a MacBook Air with an M3 chip and 16 GB of memory, in December 2026, with the
+same account. The page alone was opened in the same engine that Safari uses.
+
+</details>
+
+<details>
+<summary><strong>Can I download music with it?</strong></summary>
+
+<br>
+
+No. Petunia plays your music from YouTube Music and does not save it.
+
+</details>
+
+<details>
+<summary><strong>Why does a song have no lyrics?</strong></summary>
+
+<br>
+
+The lyrics come from a free database, and some songs are missing from it. Sometimes only the words are known, without
+their timing. Petunia then shows them as plain text.
+
+</details>
+
+<details>
+<summary><strong>Why does a song have no Video button?</strong></summary>
+
+<br>
+
+Either the song has no clip, or its clip is only a still picture.
+
+</details>
+
+<details>
+<summary><strong>Could it stop working one day?</strong></summary>
+
+<br>
+
+Something could stop working for a while. YouTube Music has no official way for other apps to connect to it, so Petunia
+depends on how its page is built. When that page changes, I may have to fix something here. If you notice it before I
+do, [please tell me](#contributing).
+
+</details>
+
+## Build it yourself
+
+<details>
+<summary><strong>How do I build Petunia?</strong></summary>
+
+<br>
+
+You need macOS Tahoe 26 or later and Xcode 26 or later. Then run these in Terminal:
+
+```bash
+git clone https://github.com/TuguiDragos/Petunia.git
+cd Petunia
+./build.sh
+```
+
+You will find the app at `build/Petunia.app`. It is signed only for your own Mac and is not notarized, unlike the one you
+download from here. To run the tests:
+
+```bash
+swift test
+```
+
+</details>
+
+<details>
+<summary><strong>How does it work?</strong></summary>
+
+<br>
+
+Petunia opens the page of YouTube Music out of sight, with your account, and draws everything you see with native
+SwiftUI screens.
+
+- The page plays the music, and Petunia controls it through the media features that every browser has.
+- Petunia asks for your recommendations, albums and playlists over the connection of the page, then draws them itself.
+- What plays next and what you liked are read from the page. The code for this is in `Bridge.swift`, and it is the part
+  most likely to need a fix when YouTube Music changes.
+
+Petunia is a Swift package and uses no other packages.
+
+</details>
+
+## Contributing
+
+Did something go wrong? In Petunia, choose Help > Report an Issue… and your versions will already be filled in, or
+[report it here](https://github.com/TuguiDragos/Petunia/issues/new?template=bug_report.yml). A picture or a short video helps a lot.
+
+Do you have a question or an idea? [Start a discussion](https://github.com/TuguiDragos/Petunia/discussions/new?category=general). I would love to hear it.
+Pull requests are welcome too.
+
+## The person behind Petunia
+
+I am Țugui Dragoș, a small independent developer. I am entirely self-taught: I have no computer science degree, only
+time and a refusal to stay where I started. I came from automation, and now I am learning quantum computing in public.
+
+[More about me](https://tuguidragos.com/about) · [Buy me a coffee](https://buymeacoffee.com/tuguidragos)
+
+<details>
+<summary><h2>License</h2></summary>
+
+Copyright (C) 2026 [Țugui Dragoș-Constantin](https://tuguidragos.com)
+
+Petunia is free software under the [GNU General Public License, version 3](LICENSE). You may use, study, change, and
+share it. If you share a changed version, you have to share its code too, under the same license. As the GPL states,
+Petunia comes with no warranty, to the extent the law allows.
+
+</details>
+
+---
+
+Petunia is an unofficial project and is not affiliated with Google or YouTube. YouTube and YouTube Music are trademarks
+of Google LLC. When you use the service, the [YouTube Terms of Service](https://www.youtube.com/t/terms) still apply, and
+they limit access by means other than the ones YouTube provides. The songs, covers and clips in the pictures belong to
+their owners.

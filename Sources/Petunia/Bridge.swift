@@ -1,0 +1,575 @@
+/// The code that runs inside the page of YouTube Music. Playback uses features that every browser has. The catalog, Up Next and the likes depend on how
+/// the page is built, and can break when YouTube changes it. Ads are left alone.
+enum Bridge {
+    static let script = #"""
+    (() => {
+      if (location.hostname !== 'music.youtube.com' || window.__petunia) return;
+      const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+      const ms = navigator.mediaSession, handlers = {};
+      const original = ms.setActionHandler.bind(ms);
+      ms.setActionHandler = (action, fn) => { handlers[action] = fn; return original(action, fn); };
+
+      const video = () => $('ytmusic-player video') || $('video');
+      const api = () => $('#movie_player');
+      // Between two ads, YouTube says for a moment that there is none.
+      let lastAd = -1e9, asking = 0;
+      const isAd = () => {
+        const n = performance.now();
+        if (api()?.classList.contains('ad-showing')) { lastAd = n; return true; }
+        if (n - lastAd > 180) return false;
+        asking ||= setTimeout(() => { asking = 0; send(); }, 200);
+        return true;
+      };
+      const post = m => window.webkit.messageHandlers.petunia.postMessage(m);
+
+      // Many clips have black bars. The app finds them, and the page places the clip so that they fall outside the frame.
+      const EDGE = 0.008;
+      const cuts = {};
+      const inner = v => {
+        const [down, across] = isAd() ? [0, 0] : cuts[api()?.getVideoData?.()?.video_id] ?? [0, 0], x = (across + EDGE) * v.videoWidth, y = (down + EDGE) * v.videoHeight;
+        return [x, y, v.videoWidth - 2 * x, v.videoHeight - 2 * y];
+      };
+      const shape = v => { const [, , w, h] = inner(v); return w / h; };
+      const paint = (canvas, v, width) => {
+        canvas.width = width; canvas.height = Math.round(width / shape(v));
+        canvas.getContext('2d').drawImage(v, ...inner(v), 0, 0, canvas.width, canvas.height);
+      };
+      const fit = () => {
+        const v = video(); if (!v?.videoWidth) return;
+        const [x, y, w, h] = inner(v), scale = Math.max(innerWidth / w, innerHeight / h), root = document.documentElement.style, px = n => n.toFixed(2) + 'px';
+        root.setProperty('--clip-w', px(v.videoWidth * scale)); root.setProperty('--clip-h', px(v.videoHeight * scale));
+        root.setProperty('--clip-x', px((innerWidth - w * scale) / 2 - x * scale)); root.setProperty('--clip-y', px((innerHeight - h * scale) / 2 - y * scale));
+      };
+      addEventListener('resize', fit); document.addEventListener('resize', fit, true); document.addEventListener('loadedmetadata', fit, true);
+
+      // For the light around the clip: the picture made very small, ten times a second. The graphics card does most of the work.
+      const shot = document.createElement('canvas'), middle = document.createElement('canvas'), eye = document.createElement('canvas');
+      middle.width = 384; middle.height = 216; eye.width = 32; eye.height = 18;
+      const tiny = eye.getContext('2d', { willReadFrequently: true });
+      tiny.imageSmoothingQuality = 'high';
+      let lit = false, ticking = 0, seen = 0;
+      const glance = () => {
+        const v = video(), n = performance.now();
+        if (n - seen < 95 || !v?.videoWidth || v.readyState < 2 || isAd()) return;
+        seen = n;
+        paint(shot, v, 960);
+        middle.getContext('2d').drawImage(shot, 0, 0, 384, 216);
+        tiny.drawImage(middle, 0, 0, 32, 18);
+        post({ kind: 'light', points: btoa(String.fromCharCode(...tiny.getImageData(0, 0, 32, 18).data)) });
+      };
+      // Uses a clock. Following every frame would use much more memory in 4K.
+      const follow = () => {
+        if (!lit || ticking) return;
+        glance();
+        ticking = setInterval(() => { if (lit && video()?.paused === false) return glance(); clearInterval(ticking); ticking = 0; }, 100);
+      };
+
+      // YouTube Music has two versions of its page, with different players.
+      const BAR = '[slot="player-bar"]';
+      const likeBox = () => $(BAR + ' ytmusic-like-button-renderer') ?? $('ytmusic-player-page ytmusic-like-button-renderer');
+      const control = (old, name) => $(`ytmusic-player-bar .${old} button`) ?? $(`ytmusic-player-bar .${old}`) ?? $(`[class*="${name}Button"] button`);
+      // NONE, ALL or ONE.
+      const repeating = () => $('ytmusic-app')?.networkManager?.store?.getState?.()?.queue?.repeatMode ?? $('ytmusic-player-bar')?.getAttribute('repeat-mode') ?? 'NONE';
+
+      // Clips show only in Video. Ads always show, in their own card.
+      let videoMode = false, card = false, leaving = 0;
+      const look = ad => {
+        const c = document.documentElement.classList;
+        if (card && !ad) {
+          if (!leaving) { hold(0); leaving = setTimeout(cleared, 1200); hand(kept ? still : null); }
+          return;
+        }
+        const comes = ad && (!card || leaving);
+        if (leaving) { clearTimeout(leaving); leaving = 0; hold(74); }
+        card = ad; c.toggle('petunia-ad', ad); c.toggle('petunia-video', videoMode || ad);
+        if (comes) { if (staying) fade(); hand(videoMode && (staying || performance.now() - seen < 3000) ? shot : null); place(); cancelAnimationFrame(guarding); guard(); }
+      };
+      // Sends the last picture to the app, which moves it while the page changes its size.
+      const hand = c => post({ kind: 'still', jpeg: c ? c.toDataURL('image/jpeg', 0.85).split(',')[1] : '' });
+      // The app says when the card is gone. Without a window, the time above decides.
+      const cleared = () => {
+        if (!leaving) return;
+        clearTimeout(leaving); leaving = 0; card = kept = false; veil.remove(); look(isAd());
+      };
+      // YouTube clears the picture a moment before an ad ends, so the last one covers the gap. It never covers Sponsored and Skip.
+      const still = document.createElement('canvas'), veil = document.createElement('div');
+      still.style.cssText = 'display:block;width:100vw;height:calc(100vh - 74px);object-fit:contain';
+      veil.append(still);
+      let kept = false, guarding = 0, drawn = { at: -1, when: 0 };
+      const hold = strip => {
+        if (!kept) return;
+        veil.style.cssText = `position:fixed;left:0;top:0;right:0;bottom:${strip}px;background:#000;z-index:2147483647;overflow:hidden`;
+        if (!veil.isConnected) document.body.append(veil);
+      };
+      const guard = () => {
+        if (!card || leaving) return;
+        guarding = requestAnimationFrame(guard);
+        const v = video(), r = v?.getBoundingClientRect();
+        const there = v?.videoWidth && v.readyState > 1 && !v.ended && Math.abs(r.x) < 3 && Math.abs(r.y) < 3 && Math.abs(r.width - innerWidth) < 5;
+        if (!there) return hold(74);
+        if (veil.isConnected) { if (v.currentTime < 0.2) return; veil.remove(); }
+        const n = performance.now();
+        if (v.currentTime === drawn.at || n - drawn.when < 90) return;
+        drawn = { at: v.currentTime, when: n };
+        still.width = 960; still.height = Math.round(960 * v.videoHeight / v.videoWidth);
+        still.getContext('2d').drawImage(v, 0, 0, still.width, still.height); kept = true;
+      };
+      // Between two clips, the last picture moves aside and fades into the new one. Never over an ad.
+      const farewell = document.createElement('div'), parting = document.createElement('canvas');
+      farewell.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;background:#000;overflow:hidden;z-index:2147483646;pointer-events:none';
+      parting.style.cssText = 'display:block;width:100%;height:100%;object-fit:cover';
+      farewell.append(parting);
+      let staying = 0;
+      const fade = () => {
+        shot.width = parting.width; shot.height = parting.height;
+        const x = shot.getContext('2d');
+        x.fillRect(0, 0, shot.width, shot.height); x.globalAlpha = 0.3; x.drawImage(parting, 0, 0); x.globalAlpha = 1;
+      };
+      const stay = way => {
+        const v = video(), song = () => api()?.getVideoData?.()?.video_id;
+        if (!videoMode || isAd() || !v?.videoWidth || v.readyState < 2) return;
+        if (!staying) {   // after a second press, the first picture is still the right one
+          paint(parting, v, Math.min(v.videoWidth, 1920));
+          Object.assign(parting.style, { transition: 'none', opacity: '1', transform: 'none' });
+          Object.assign(farewell.style, { transition: 'none', opacity: '1' });
+          document.body.append(farewell); parting.getBoundingClientRect();
+          Object.assign(parting.style, { transition: 'transform .7s cubic-bezier(.2,.8,.2,1), opacity .5s ease', opacity: '0.3', transform: `translateX(${-3 * way}%) scale(1.07)` });
+        }
+        const from = song(), at = v.currentTime, since = performance.now();
+        const wait = () => {
+          const w = video(), t = w?.currentTime ?? 0, moves = w?.readyState > 2 && t > 0.05 && (song() !== from || t < at - 1), ends = isAd() || !videoMode;
+          if (!ends && !moves && performance.now() - since < 8000) { staying = requestAnimationFrame(wait); return; }
+          staying = 0; post({ kind: 'moves' });
+          if (ends) return farewell.remove();
+          farewell.style.transition = 'opacity .45s ease'; farewell.style.opacity = '0';
+          setTimeout(() => { if (!staying) farewell.remove(); }, 500);
+        };
+        cancelAnimationFrame(staying); staying = requestAnimationFrame(wait);
+      };
+      let placing = 0;
+      const place = () => {
+        clearInterval(placing);
+        placing = setInterval(() => {
+          const v = video(), r = v?.getBoundingClientRect(), shape = Math.abs(innerHeight - innerWidth * 9 / 16 - 74) < 3;
+          if (!isAd()) return clearInterval(placing);
+          if (!shape || !v.videoWidth || v.readyState < 2 || Math.abs(r.y) > 1 || Math.abs(r.width - innerWidth) > 2) return;
+          clearInterval(placing); post({ kind: 'placed' });
+        }, 40);
+      };
+      let settling = 0;
+      const settle = () => {
+        clearInterval(settling);
+        let tries = 0;
+        settling = setInterval(() => {
+          const v = video(), r = v?.getBoundingClientRect(), right = v?.videoWidth && Math.abs(innerWidth / innerHeight - shape(v)) < 0.03;
+          if (!(right && r.width >= innerWidth && r.height >= innerHeight - 2) && ++tries < (v?.videoWidth ? 30 : 200)) return;   // a clip that replaces its song takes longer
+          clearInterval(settling);
+          requestAnimationFrame(() => requestAnimationFrame(() => post({ kind: 'settled' })));   // wait until it is really drawn
+        }, 30);
+      };
+      let watched = null, listed = null, told = 0;
+      const listing = new MutationObserver(() => { clearTimeout(told); told = setTimeout(() => sendQueue(), 220); });
+      const watcher = new MutationObserver(() => { if (isAd() !== (card && !leaving)) send(); });
+      // Auto plays clips at 720p, which is clear and light on memory. YouTube goes lower by itself on a slow connection. A change of quality stops the music
+      // for a moment, so we ask for it while a song starts. With Video off, the clip plays at the lowest quality. The sound is always the same.
+      const LINES = { hd2880: 2880, hd2160: 2160, hd1440: 1440, hd1080: 1080, hd720: 720, large: 480, medium: 360, small: 240, tiny: 144 };
+      const AUTO = 0, LEAST = 1, CLEAR = 720;
+      const KEPT = 5 * 3600e3;   // a quality picked by hand lasts this long, then Auto returns
+      let wanted = AUTO, since = 0, asked = '', askedAt = 0;
+      const levelsOf = () => (api()?.getAvailableQualityLevels?.() ?? []).filter(l => LINES[l]).sort((x, y) => LINES[y] - LINES[x]);
+      const hasClip = () => $('ytmusic-av-toggle') ? $('ytmusic-av-toggle').hasAttribute('selected-item-has-video') : video()?.videoWidth > 0;
+      // With Premium, a song and its clip are two recordings.
+      const paired = () => !!$('ytmusic-av-toggle')?.hasAttribute('selected-queue-item-has-counterpart');
+      // With Video on, the clip plays from the start, because changing to it later would stop the music. With Video off, only the song loads. Sometimes YouTube
+      // plays the song anyway. Then we choose the song, choose the clip again, and go to the same place.
+      let lacking = 0;
+      const isSong = d => d.navigationEndpoint?.watchEndpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType === 'MUSIC_VIDEO_TYPE_ATV';
+      // The two versions of a song, and which parts of one match the other.
+      const versions = () => {
+        const q = $('ytmusic-app')?.networkManager?.store?.getState?.().queue, w = q?.items?.[q.selectedItemIndex]?.playlistPanelVideoWrapperRenderer, second = w?.counterpart?.[0];
+        const primary = w?.primaryRenderer?.playlistPanelVideoRenderer, counterpart = second?.counterpartRenderer?.playlistPanelVideoRenderer, id = api()?.getVideoData?.()?.video_id;
+        if (!primary || !counterpart || ![primary.videoId, counterpart.videoId].includes(id)) return null;
+        const plays = primary.videoId === id ? 'primary' : 'counterpart', other = plays === 'primary' ? 'counterpart' : 'primary';
+        return { plays: { primary, counterpart }[plays], other: { primary, counterpart }[other],
+          parts: (second.segmentMap?.segment ?? []).map(s => [s[plays + 'VideoStartTimeMilliseconds'], s[other + 'VideoStartTimeMilliseconds'], s.durationMilliseconds].map(x => (Number(x) || 0) / 1000)) };
+      };
+      const missing = () => { const v = versions(); return v && isSong(v.plays) && !isSong(v.other) ? v.other.videoId : undefined; };
+      const under = () => { const v = versions(); return v && !isSong(v.plays) && isSong(v.other) && v.parts.length ? { length: seconds(v.other.lengthText), parts: v.parts } : null; };
+      let jump = null;   // the last jump: where to, and in which version
+      const swap = async (store, clip, from) => {
+        const parts = versions().parts, song = api().getVideoData().video_id, plays = () => api()?.getVideoData?.()?.video_id;
+        const inClip = t => { const p = parts.findLast(p => p[0] <= t) ?? parts[0] ?? [0, 0]; return Math.max(t - p[0] + p[1], 0); };
+        jump = null;
+        for (const pause of [80, 0, 500]) {   // it does not always work the first time
+          store.dispatch({ type: 'SET_PLAYBACK_CONTENT_MODE', payload: 'ATV_PREFERRED' });
+          if (pause) await sleep(pause);
+          store.dispatch({ type: 'SET_PLAYBACK_CONTENT_MODE', payload: 'OMV_PREFERRED' });
+          for (let i = 0; i < 80 && [song, clip].includes(plays()); i++) {
+            if (plays() !== clip || !(video()?.readyState > 0)) { await sleep(20); continue; }
+            const to = inClip(jump?.id === song ? jump.to : from), since = performance.now();
+            for (let k = 0; k < 40 && plays() === clip && jump?.id !== clip; k++) {   // YouTube may change the place a little later
+              const now = to + (performance.now() - since) / 1000;
+              if (Math.abs(video().currentTime - now) > 2.5) video().currentTime = now;
+              await sleep(50);
+            }
+            return;
+          }
+          if (![song, clip].includes(plays())) return;
+        }
+        if (!jump && video().currentTime < from) video().currentTime = from;
+      };
+      const prefer = () => {
+        const store = $('ytmusic-app')?.networkManager?.store, want = wanted === LEAST ? 'ATV_PREFERRED' : 'OMV_PREFERRED', v = video();
+        if (!store || !window.ytcfg?.get?.('IS_SUBSCRIBER') || isAd()) return;
+        const queue = store.getState().queue, clip = wanted === LEAST ? undefined : missing(), now = performance.now();
+        lacking = clip ? lacking || now : 0;
+        if (v?.currentSrc && !v.paused && v.currentTime >= 1 && !videoMode && wanted !== LEAST) return;   // not in the middle of a song
+        if (queue?.playbackContentMode !== want) { lacking = clip && now; store.dispatch({ type: 'SET_PLAYBACK_CONTENT_MODE', payload: want }); return; }
+        if (!clip || !videoMode || v?.paused !== false || now - lacking < 1500) return;   // the clip is not on screen, or paused, or YouTube may already be changing it
+        lacking = now + 15000;
+        swap(store, clip, v.currentTime);
+      };
+      const sharpen = () => {
+        const a = api(), levels = levelsOf();
+        // macOS does not start a clip again in a window that is not visible.
+        const starting = hasClip() && video().currentTime < 1;
+        if (!levels.length || isAd() || !(videoMode || starting || wanted === LEAST) || document.visibilityState === 'hidden') return;
+        if (starting && wanted > LEAST && Date.now() - since > KEPT) { wanted = AUTO; post({ kind: 'auto' }); }
+        const now = a.getPlaybackQuality?.();
+        const best = wanted === AUTO ? levels.filter(l => LINES[l] >= CLEAR).at(-1) ?? levels[0] : levels.find(l => LINES[l] <= wanted) ?? levels.at(-1);
+        // YouTube does not always do what it says, so we remember what was asked for.
+        const least = wanted === AUTO && LINES[now] <= LINES[best] ? levels.at(-1) : best;
+        if (asked === least + best && (least !== best || now === best || performance.now() - askedAt < 4000)) return;   // sometimes it ignores one
+        asked = least + best; askedAt = performance.now();
+        a.setPlaybackQualityRange?.(least, best);
+      };
+      // A sheet with a hundred small frames of the clip.
+      const board = id => {
+        const r = api()?.getPlayerResponse?.(), [base, first] = (r?.videoDetails?.videoId === id && r.storyboards?.playerStoryboardSpecRenderer?.spec || '').split('|'), f = first?.split('#');
+        return f?.[7] && f[3] === '10' && f[4] === '10' ? base.replace('$L', '0').replace('$N', f[6]) + '&sigh=' + encodeURIComponent(f[7]) : '';
+      };
+      // A few larger sheets, used to find the black bars. The last one is often not full.
+      const sheets = id => {
+        const r = api()?.getPlayerResponse?.(), [base, , , level] = (r?.videoDetails?.videoId === id && r.storyboards?.playerStoryboardSpecRenderer?.spec || '').split('|'), f = level?.split('#');
+        if (!f?.[7]) return [];
+        const all = Math.ceil(f[2] / (f[3] * f[4])), picked = [...new Set([0.15, 0.5, 0.8].map(p => Math.max(0, Math.min(Math.floor(p * all), all - 2))))];
+        return [f[0], f[1], ...picked.map(n => base.replace('$L', '2').replace('$N', f[6].replace('$M', n)) + '&sigh=' + encodeURIComponent(f[7]))];
+      };
+      // The length is known before the song loads, so the lyrics can be looked for early.
+      const seconds = r => text(r).split(':').reduce((all, n) => all * 60 + (Number(n) || 0), 0);
+      const length = title => text(playing()?.title) !== title ? 0 : seconds(playing().lengthText);
+      const queued = () => $$('ytmusic-player-queue ytmusic-player-queue-item').filter(e => e.data && !e.closest('[hidden]'));
+      const named = d => d ? { title: text(d.title), artist: text(d.shortBylineText ?? d.longBylineText), art: biggest(d.thumbnail?.thumbnails) } : null;
+      const playing = () => $$('ytmusic-player-queue-item').find(e => e.hasAttribute('selected'))?.data;
+      const upNext = () => named(playing());
+      // Tells the app about the next song right away. YouTube names it only when it starts.
+      const tell = d => { const song = named(d); if (song && !isAd()) post({ kind: 'coming', ...song }); };
+      const announce = step => {
+        const all = queued(), i = all.findIndex(e => e.hasAttribute('selected'));
+        if (i >= 0 && !(step > 0 && repeating() === 'ONE' && video()?.ended)) tell(all[i + step]?.data);
+      };
+      const send = () => {
+        const v = video(), m = ms.metadata, ad = isAd();
+        if (api() && api() !== watched) { watched = api(); watcher.disconnect(); watcher.observe(watched, { attributeFilter: ['class'] }); }
+        look(ad); follow();
+        const list = $('ytmusic-player-queue');
+        if (list && list !== listed) { listed = list; listing.disconnect(); listing.observe(list, { childList: true, subtree: true }); sendQueue(); }
+        if (!v || !m || !v.currentSrc || !m.title && !ad) return;   // while the page opens, its song has no name for a moment
+        prefer(); sharpen();
+        const art = m.artwork?.[m.artwork.length - 1]?.src ?? '';
+        post({
+          kind: 'state', title: m.title, artist: m.artist, art,
+          time: v.currentTime || 0, duration: isFinite(v.duration) ? v.duration : ad ? 0 : length(m.title), rate: v.playbackRate,
+          next: ad ? upNext() : null, paused: v.paused, ad, volume: (api()?.getVolume?.() ?? 100) / 100,
+          liked: likeBox()?.getAttribute('like-status') === 'LIKE',
+          repeat: repeating(),
+          hasVideo: hasClip(), paired: paired(), board: board(api()?.getVideoData?.()?.video_id),
+          video: api()?.getVideoData?.()?.video_id ?? '', aspect: v.videoHeight ? shape(v) : 0, sheets: ad ? [] : sheets(api()?.getVideoData?.()?.video_id),
+          under: ad ? null : under(),
+          lines: ad ? [] : levelsOf().map(l => LINES[l]), shown: LINES[api()?.getPlaybackQuality?.()] ?? 0,
+        });
+      };
+      for (const e of ['play', 'playing', 'pause', 'seeked', 'durationchange', 'volumechange', 'ratechange', 'waiting', 'ended'])
+        document.addEventListener(e, send, true);
+      document.addEventListener('ended', () => { announce(1); stay(1); }, true);
+      let last = 0;
+      for (const e of ['loadedmetadata', 'canplay', 'playing']) document.addEventListener(e, sharpen, true);
+      document.addEventListener('timeupdate', () => { const n = performance.now(); if (n - last > 900) { last = n; send(); } }, true);
+
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      const text = r => (r?.simpleText ?? (r?.runs ?? []).map(x => x.text).join('')).trim();
+      const biggest = t => t?.length ? t[t.length - 1].url : '';
+      const picture = r => biggest((r?.musicThumbnailRenderer ?? r?.croppedSquareThumbnailRenderer)?.thumbnail?.thumbnails);
+      const link = e => e ? JSON.stringify(e) : '';
+      const find = (o, key) => {
+        if (!o || typeof o !== 'object') return [];
+        return Object.entries(o).flatMap(([k, v]) => k === key ? [v] : find(v, key));
+      };
+      // Some play buttons only have a key. What they start is in the updates of the page.
+      let updates = [];
+      const started = b => b?.playNavigationEndpoint ?? (b?.onTapCommandEntityKey ? updates.find(u => u.entityKey === b.onTapCommandEntityKey)?.payload?.commandEntity?.command : undefined);
+      const playOf = o => started(o?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer);
+      const isWatch = e => !!(e?.watchEndpoint || e?.watchPlaylistEndpoint);
+      const ownOf = o => find(o, 'deletePlaylistEndpoint')[0]?.playlistId ?? '';   // YouTube gives this only for playlists made by the account
+      const pageOf = e => e?.browseEndpoint ? link(e) : '';   // some items open dialogs of YouTube, which cannot open here
+
+      const readItem = ([kind, d], id) => {
+        if (kind === 'musicNavigationButtonRenderer')
+          return { id, title: text(d.buttonText), subtitle: '', art: '', open: link(d.clickCommand), color: d.solid?.leftStripeColor ?? 0 };
+        if (kind === 'musicTwoRowItemRenderer') {
+          const nav = d.navigationEndpoint, play = playOf(d.thumbnailOverlay) ?? (isWatch(nav) ? nav : null);
+          return { id, title: text(d.title), subtitle: text(d.subtitle), art: picture(d.thumbnailRenderer), play: link(play), open: pageOf(nav), own: ownOf(d.menu),
+            video: nav?.watchEndpoint?.videoId ?? '', round: d.thumbnailRenderer?.musicThumbnailRenderer?.thumbnailCrop === 'MUSIC_THUMBNAIL_CROP_CIRCLE', wide: /16_9/.test(d.aspectRatio ?? '') };
+        }
+        if (kind === 'lockupViewModel') {
+          const m = d.metadata?.lockupMetadataViewModel, tap = d.rendererContext?.commandContext?.onTap?.innertubeCommand, play = find(d.contentImage, 'innertubeCommand').find(isWatch) ?? (isWatch(tap) ? tap : null);
+          return { id, title: m?.title?.content ?? '', subtitle: find(m?.metadata, 'metadataParts').flat().map(p => p.text?.content).filter(Boolean).join(' • '),
+            art: biggest(find(d.contentImage, 'sources').find(s => s[0]?.url)), play: link(play), open: pageOf(tap), video: play?.watchEndpoint?.videoId ?? '' };
+        }
+        if (kind === 'musicMultiRowListItemRenderer') {
+          const play = playOf(d.overlay) ?? (isWatch(d.onTap) ? d.onTap : null), progress = d.playbackProgress?.musicPlaybackProgressRenderer;
+          return { id, title: text(d.title), subtitle: text(d.subtitle), art: picture(d.thumbnail), play: link(play), video: d.onTap?.watchEndpoint?.videoId ?? '',
+            length: text(progress?.durationText).replace(/^[\s•]+/, ''), about: text(d.description).split('\n')[0], played: progress?.playbackProgressPercentage ?? 0, wide: true };
+        }
+        const cols = (d.flexColumns ?? []).map(c => c.musicResponsiveListItemFlexColumnRenderer?.text);
+        const own = cols[0]?.runs?.[0]?.navigationEndpoint, play = playOf(d.overlay) ?? (isWatch(own) ? own : null);
+        return { id, title: text(cols[0]), subtitle: cols.slice(1).map(text).filter(Boolean).join(' • '), art: picture(d.thumbnail), play: link(play),
+          open: pageOf(d.navigationEndpoint), length: text(d.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text), video: d.playlistItemData?.videoId ?? '',
+          round: d.thumbnail?.musicThumbnailRenderer?.thumbnailCrop === 'MUSIC_THUMBNAIL_CROP_CIRCLE' };
+      };
+      const ITEMS = new Set(['musicResponsiveListItemRenderer', 'musicMultiRowListItemRenderer', 'musicTwoRowItemRenderer', 'musicNavigationButtonRenderer', 'lockupViewModel']);
+      const SHELVES = new Set(['musicCardShelfRenderer', 'musicCarouselShelfRenderer', 'musicShelfRenderer', 'musicPlaylistShelfRenderer', 'gridRenderer', 'musicGridCarouselShelfViewModel']);
+      const HEADERS = new Set(['musicResponsiveHeaderRenderer', 'musicImmersiveHeaderRenderer', 'musicVisualHeaderRenderer', 'musicDetailHeaderRenderer']);
+      const OTHERS = new Set(['chipCloudChipRenderer', 'musicSortFilterButtonRenderer']);
+      const entries = list => (list ?? []).flatMap(Object.entries);
+      // The key for the rest of a list. With `again`, for the same list in another order.
+      const ticket = (o, again = false) => {
+        if (!o || typeof o !== 'object') return '';
+        const own = (o.nextContinuationData ?? (again ? o.reloadContinuationData : null))?.continuation ?? o.continuationCommand?.token;
+        if (own) return own;
+        for (const v of Object.values(o)) { const t = ticket(v, again); if (t) return t; }
+        return '';
+      };
+      // The parts of a page in order, and the keys for what comes next.
+      const partsOf = data => {
+        const parts = [];
+        let list = '', lists = '';
+        const walk = o => {
+          if (!o || typeof o !== 'object') return;
+          if (o.secondaryContents) { walk(o.tabs); return walk(o.secondaryContents); }
+          for (const [kind, d] of Object.entries(o)) {
+            if (SHELVES.has(kind)) {
+              const inside = entries(d.contents ?? d.items);
+              parts.push({ kind, d, items: inside.filter(([k]) => ITEMS.has(k)) });
+              list = ticket(d.continuations) || ticket(inside.filter(([k]) => k === 'continuationItemRenderer'));
+              walk([d.header, d.subheaders]);
+            } else if (ITEMS.has(kind) || HEADERS.has(kind) || OTHERS.has(kind)) parts.push({ kind, d, items: [] });
+            else if (kind === 'continuations') lists = ticket(d);
+            else walk(d);
+          }
+        };
+        walk([data?.header, data?.contents]);
+        return { parts, next: [list, lists].filter(Boolean) };
+      };
+
+      const readSections = parts => {
+        const sections = [], add = (title, style, items) => { items = items.filter(i => i.title && (i.play || i.open)).map((i, id) => ({ ...i, id })); if (items.length) sections.push({ id: sections.length, title, style, items }); };
+        let loose = [];
+        const flush = () => { add('', 'tracks', loose); loose = []; };
+        for (const { kind, d, items: inside } of parts) {
+          if (ITEMS.has(kind)) { loose.push(readItem([kind, d], loose.length)); continue; }
+          if (!SHELVES.has(kind)) continue;
+          flush();
+          const items = inside.map(readItem), first = inside[0]?.[0];
+          if (kind === 'musicCardShelfRenderer') {
+            const nav = d.onTap ?? d.title?.runs?.[0]?.navigationEndpoint, play = playOf(d.thumbnailOverlay) ?? (isWatch(nav) ? nav : null);
+            add('', 'top', [{ id: 0, title: text(d.title), subtitle: text(d.subtitle), art: picture(d.thumbnail), play: link(play), open: isWatch(nav) ? '' : link(nav) }]);
+            add('', 'tracks', items);
+          } else {
+            const h = d.header?.musicCarouselShelfBasicHeaderRenderer ?? d.header?.gridHeaderRenderer;
+            const title = text(d.title) || text(h?.title) || (d.header?.sectionHeaderViewModel?.headline?.content ?? '');
+            add(title, first === 'musicNavigationButtonRenderer' ? 'buttons' : first === 'musicResponsiveListItemRenderer' ? 'tracks' : first === 'musicMultiRowListItemRenderer' ? 'episodes' : kind === 'gridRenderer' ? 'grid' : 'cards', items);
+          }
+        }
+        flush();
+        return sections;
+      };
+      const readHeader = parts => {
+        const { kind, d } = parts.find(p => HEADERS.has(p.kind)) ?? {};
+        if (!d) return null;
+        const button = (d.buttons ?? []).map(b => started(b.musicPlayButtonRenderer)).find(Boolean);
+        const artist = kind === 'musicImmersiveHeaderRenderer' || kind === 'musicVisualHeaderRenderer';
+        return { title: text(d.title), subtitle: [text(d.straplineTextOne), text(d.subtitle), text(d.secondSubtitle), text(d.monthlyListenerCount)].filter(Boolean).join(' • '),
+          about: text(d.description?.musicDescriptionShelfRenderer?.description ?? d.description), art: picture(d.foregroundThumbnail) || picture(d.thumbnail), artist, own: ownOf(d),   // the picture of a profile comes before its banner
+          play: link(button ?? d.playButton?.buttonRenderer?.navigationEndpoint ?? d.startRadioButton?.buttonRenderer?.navigationEndpoint) };
+      };
+      const readPage = data => {
+        updates = data?.frameworkUpdates?.entityBatchUpdate?.mutations ?? [];
+        const { parts, next } = partsOf(data), all = kind => parts.filter(p => p.kind === kind).map(p => p.d);
+        const chips = all('chipCloudChipRenderer').map((d, id) => ({ id, title: text(d.text), selected: !!d.isSelected, open: link(d.navigationEndpoint) })).filter(c => c.title && c.open);
+        const s = all('musicSortFilterButtonRenderer')[0], menu = s?.menu?.musicMultiSelectMenuRenderer;
+        const options = (menu?.options ?? []).map(o => o.musicMultiSelectMenuItemRenderer).filter(Boolean).map(o => ({ title: text(o.title), open: link(o.selectedCommand) }));
+        const rows = parts.flatMap(p => ITEMS.has(p.kind) ? [[p.kind, p.d]] : p.items).filter(([kind]) => kind === 'musicResponsiveListItemRenderer');
+        const shuffle = rows.map(([, d]) => d.navigationEndpoint).find(isWatch);
+        return { header: readHeader(parts), chips, sort: menu ? { title: text(s.title), options } : null, shuffle: link(shuffle), sections: readSections(parts), next };
+      };
+      const readRest = r => {
+        const c = Object.values(r.continuationContents ?? {})[0];
+        const list = c?.contents ?? c?.items ?? (r.onResponseReceivedActions ?? []).flatMap(a => (a.appendContinuationItemsAction ?? a.reloadContinuationItemsCommand)?.continuationItems ?? []);
+        const page = readPage({ header: c?.header, contents: [list, { continuations: c?.continuations }], frameworkUpdates: r.frameworkUpdates }), rows = entries(list);
+        if (!page.next.length) page.next = [ticket(rows.filter(([k]) => k === 'continuationItemRenderer'))].filter(Boolean);
+        return { page, same: rows.some(([k]) => ITEMS.has(k)) };
+      };
+
+      const server = () => $('ytmusic-app')?.networkManager;
+      const rest = continuation => server().fetch('/browse', { continuation });
+      const account = () => server().fetch('/account/account_menu', {});
+      const visit = async endpoint => {
+        // The address of your own channel is only in the account menu.
+        const e = endpoint === 'channel' ? { browseEndpoint: { browseId: find(await account(), 'browseId').find(id => id.startsWith('UC')) } } : JSON.parse(endpoint);
+        if (e.searchEndpoint) return readPage(await server().fetch('/search', { query: e.searchEndpoint.query, params: e.searchEndpoint.params }));
+        if (e.browseEndpoint) return readPage(await server().fetch('/browse', { browseId: e.browseEndpoint.browseId, params: e.browseEndpoint.params }));
+        return readRest(await rest(ticket(e, true))).page;
+      };
+
+      // New playlists are private.
+      const playlistsFor = async video => find(await server().fetch('/playlist/get_add_to_playlist', { videoIds: [video] }), 'playlistAddToOptionRenderer')
+        .filter(d => d.addToPlaylistServiceEndpoint?.playlistEditEndpoint)
+        .map((d, id) => ({ id, title: text(d.title), subtitle: text(d.shortBylineText), art: biggest(find(d.thumbnailRenderer, 'thumbnails')[0]), play: d.playlistId }));
+      const save = async (video, playlistId, on) => {
+        const action = on ? { action: 'ACTION_ADD_VIDEO', addedVideoId: video, dedupeOption: 'DEDUPE_OPTION_CHECK' } : { action: 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID', removedVideoId: video };
+        const r = await server().fetch('/browse/edit_playlist', { playlistId, actions: [action] });
+        return r.status === 'STATUS_SUCCEEDED' ? 'done' : on && find(r, 'confirmDialogRenderer').length ? 'alreadyThere' : 'failed';
+      };
+      const createPlaylist = async (title, video) => (await server().fetch('/playlist/create', { title, privacyStatus: 'PRIVATE', videoIds: video ? [video] : [] })).playlistId ?? '';
+
+      const deletePlaylist = async playlistId => {
+        const r = await server().fetch('/playlist/delete', { playlistId });
+        return !!r && !r.error && (r.status ?? 'STATUS_SUCCEEDED') === 'STATUS_SUCCEEDED';
+      };
+
+      // Starts something without loading the page again, so the music does not stop.
+      const go = endpoint => { const a = $('ytmusic-nav-bar a.yt-simple-endpoint'); if (!a) return; const old = a.data; a.data = endpoint; a.click(); a.data = old; };
+
+      const sendQueue = () => post({ kind: 'queue', items: $$('ytmusic-player-queue #contents ytmusic-player-queue-item, ytmusic-player-queue ytmusic-player-queue-item').filter((e, i, all) => all.indexOf(e) === i && e.data && !e.closest('[hidden]')).slice(0, 60).map((e, id) => ({
+        id, title: text(e.data.title), subtitle: text(e.data.shortBylineText ?? e.data.longBylineText), art: biggest(e.data.thumbnail?.thumbnails), length: text(e.data.lengthText),
+        video: e.data.videoId ?? '', play: String(id), selected: !!e.selected || e.hasAttribute('selected') })) });
+
+      // The first lists come with the page. The others are asked for later.
+      const shelves = [];
+      let following = '';
+      const addShelves = page => {
+        shelves.push(...page.sections.filter(s => s.title && s.style !== 'buttons' && s.items.length > 2));
+        following = page.next[0] ?? '';
+        if (shelves.length) post({ kind: 'shelves', sections: shelves.map((s, id) => ({ ...s, id })), more: !!following });
+      };
+      const begin = () => {
+        const first = !shelves.length && location.pathname === '/' && window.ytcfg?.get?.('YTMUSIC_INITIAL_DATA')?.find(d => d.path === '/browse')?.data;
+        if (first) addShelves(readPage(typeof first === 'string' ? JSON.parse(first) : first));
+      };
+      const early = setInterval(() => { begin(); if (shelves.length || document.readyState === 'complete') clearInterval(early); }, 50);
+      // Says whether you are signed in, then sends the profile picture.
+      const hello = setInterval(async () => {
+        const signedIn = window.ytcfg?.get?.('LOGGED_IN');
+        if (signedIn === undefined || !server()?.fetch || !$('ytmusic-nav-bar a.yt-simple-endpoint')) return;
+        clearInterval(hello);
+        post({ kind: 'account', signedIn: !!signedIn, avatar: '' });
+        if (signedIn) account().then(m => post({ kind: 'account', signedIn: true, avatar: biggest(find(m, 'accountPhoto')[0]?.thumbnails) })).catch(() => {});
+        begin();   // on a busy Mac this can come first
+        for (let i = 0, failed = 0; location.pathname === '/' && (following || !shelves.length) && i < 10 && failed < 5;) {
+          try { addShelves(following ? readRest(await rest(following)).page : await visit('{"browseEndpoint":{"browseId":"FEmusic_home"}}')); i++; }
+          catch { await sleep(500 * ++failed); }
+        }
+        if (following) addShelves({ sections: [], next: [] });
+      }, 100);
+
+      // YouTube has no pictures for genres, so we take covers from their playlists. This is done without cookies.
+      const coversOf = async endpoint => {
+        const e = JSON.parse(endpoint).browseEndpoint, { clientName, clientVersion, hl, gl } = window.ytcfg.get('INNERTUBE_CONTEXT').client;
+        const r = await fetch('/youtubei/v1/browse?prettyPrint=false', { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ context: { client: { clientName, clientVersion, hl, gl } }, browseId: e.browseId, params: e.params }) });
+        const found = new Set(), look = o => {
+          if (!o || typeof o !== 'object' || found.size > 1) return;
+          const p = o.musicTwoRowItemRenderer && picture(o.musicTwoRowItemRenderer.thumbnailRenderer);
+          p ? found.add(p) : Object.values(o).forEach(look);
+        };
+        look((await r.json()).contents);
+        return [...found];
+      };
+      const lanes = Array.from({ length: 10 }, () => Promise.resolve([]));
+      let lane = 0;
+
+      const commands = {
+        covers: endpoint => { const i = lane++ % lanes.length; return lanes[i] = lanes[i].then(() => coversOf(endpoint)).catch(() => []); },
+        play: () => handlers.play ? handlers.play() : video()?.play(),
+        pause: () => handlers.pause ? handlers.pause() : video()?.pause(),
+        next: () => { announce(1); stay(1); handlers.nexttrack?.({ action: 'nexttrack' }); },
+        previous: () => { if (video()?.currentTime < 2.5) announce(-1); stay(-1); handlers.previoustrack?.({ action: 'previoustrack' }); },   // later than this, it only goes back to the start of the song
+        seek: t => { if (isAd()) return; jump = { to: t, id: api()?.getVideoData?.()?.video_id }; handlers.seekto ? handlers.seekto({ action: 'seekto', seekTime: t }) : (video().currentTime = t); },
+        volume: x => { api()?.setVolume ? api().setVolume(Math.round(x * 100)) : (video().volume = x); },
+        like: () => { $('button', likeBox() ?? undefined)?.click(); setTimeout(send, 600); },
+        shuffle: () => control('shuffle', 'Shuffle')?.click(),
+        repeat: () => { control('repeat', 'Repeat')?.click(); setTimeout(send, 300); },
+        playlists: video => playlistsFor(video),
+        save: (video, to) => { const [playlist, on] = JSON.parse(to); return save(video, playlist, on); },
+        createPlaylist: (title, video) => createPlaylist(title, video),
+        deletePlaylist: id => deletePlaylist(id),
+        captions: async id => {   // the language of the song, and the ones written by people first
+          const r = api()?.getPlayerResponse?.(), all = r?.videoDetails?.videoId === id ? r.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [] : [], heard = all.find(t => t.kind === 'asr');
+          const best = all.find(t => t.kind !== 'asr' && (!heard || t.languageCode.slice(0, 2) === heard.languageCode.slice(0, 2))) ?? heard;
+          if (!best) return '';
+          const { events } = await (await fetch(best.baseUrl + '&fmt=json3')).json();
+          return JSON.stringify({ written: best.kind !== 'asr', events: events.filter(e => e.segs && !e.aAppend).map(e => [e.tStartMs / 1000, e.segs.map(s => [(s.tOffsetMs ?? 0) / 1000, s.utf8 ?? ''])]) });
+        },
+        visit: (id, endpoint) => visit(endpoint).then(page => post({ kind: 'page', id, page }), () => post({ kind: 'page', id })),
+        more: (id, next) => rest(next).then(r => post({ kind: 'more', id, ...readRest(r) }), () => post({ kind: 'more', id })),
+        start: async endpoint => {
+          const e = JSON.parse(endpoint), w = e.watchEndpoint ?? e.watchPlaylistEndpoint, before = location.href, song = () => api()?.getVideoData?.()?.video_id, was = song(), at = video()?.currentTime ?? 0;
+          stay(0); go(e);
+          await sleep(5000);
+          // If nothing changed, opens the song at its normal address.
+          if (w && location.href === before && song() === was && was !== w.videoId && (video()?.currentTime ?? 0) >= at) {
+            const q = new URLSearchParams(); if (w.videoId) q.set('v', w.videoId); if (w.playlistId) q.set('list', w.playlistId);
+            location.href = '/watch?' + q;
+          }
+        },
+        queue: () => sendQueue(),
+        place: () => place(),
+        cut: (id, bars) => { cuts[id] = bars.split(' ').map(Number); fit(); send(); if (videoMode && !isAd()) settle(); },
+        light: on => { lit = on; if (on) { seen = 0; follow(); } },
+        cleared: () => { cleared(); settle(); },
+        quality: lines => { wanted = lines; since = Date.now(); prefer(); sharpen(); setTimeout(send, 400); },
+        playQueue: i => { const e = queued()[i]; tell(e?.data); stay(0); ($('ytmusic-play-button-renderer', e) ?? $('.play-button', e))?.click(); },
+        mode: m => {
+          videoMode = m === 'video'; look(isAd()); prefer(); sharpen();
+          const t = $('ytmusic-av-toggle'); if (videoMode && t && !t.hasAttribute('toggle-disabled')) $('.video-button', t)?.click();
+          window.dispatchEvent(new Event('resize'));
+          if (videoMode && !isAd()) settle();
+        },
+      };
+      window.__petunia = (name, a, b) => commands[name]?.(a, b);
+
+      const style = document.createElement('style');
+      style.textContent = `
+        html, body, ytmusic-app, ytmusic-app-layout { background: transparent !important; }
+        ytmusic-app-layout > *, tp-yt-app-drawer, ytmusic-popup-container { visibility: hidden !important; }
+        ytmusic-app-layout > [slot="player-bar"], #player-bar-background, .song-media-controls { display: none !important; }
+        html.petunia-video, html.petunia-video body { overflow: hidden !important; }
+        html.petunia-video ytmusic-player-page :not(ytmusic-player, ytmusic-player *) { visibility: hidden !important; }   /* in a narrow card the page brings out its phone controls */
+        html.petunia-video :is(ytmusic-player-page, ytmusic-player, #song-video, #movie_player, .html5-video-container, video) { transition: none !important; animation: none !important; }
+        html.petunia-video ytmusic-player-page { transform: none !important; visibility: visible !important; position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; padding: 0 !important; background: transparent !important; z-index: 50 !important; }
+        html.petunia-video ytmusic-player { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; max-width: none !important; max-height: none !important; margin: 0 !important; background: #000 !important; border-radius: 0 !important; visibility: visible !important; z-index: 60 !important; }
+        html.petunia-video ytmusic-player :is(#song-video, #song-image, #movie_player, .html5-video-container) { width: 100% !important; height: 100% !important; }
+        html.petunia-video ytmusic-player video { width: 100% !important; height: 100% !important; left: 0 !important; top: 0 !important; object-fit: contain !important; }
+        html.petunia-video:not(.petunia-ad) ytmusic-player video { width: var(--clip-w, 100%) !important; height: var(--clip-h, 100%) !important; left: var(--clip-x, 0) !important; top: var(--clip-y, 0) !important; object-fit: fill !important; }
+        html.petunia-video:not(.petunia-ad) ytmusic-player, html.petunia-video:not(.petunia-ad) ytmusic-player :is(#song-video, #movie_player, .html5-video-container) { background: none !important; }
+        /* What a channel lays over its own clip: suggestions, its badge, the end screen. Never during an ad. */
+        html.petunia-video:not(.petunia-ad) #movie_player :is(.ytp-chrome-top, .ytp-chrome-bottom, .ytp-gradient-top, .ytp-gradient-bottom, .ytp-cards-teaser, .ytp-cards-button, .ytp-ce-element, .ytp-overlays-container, .iv-branding, .branding-img-container) { display: none !important; }
+        /* Ads: below the video the card has a 74 px strip for Sponsored and Skip. Nothing is hidden or covered. */
+        html.petunia-ad ytmusic-player { border-radius: 20px !important; overflow: hidden !important; background: rgb(22 23 28) !important; }
+        html.petunia-ad ytmusic-player video { height: calc(100% - 74px) !important; background: #000; }`;
+      const attach = () => (document.head ?? document.documentElement).append(style);
+      document.head ? attach() : document.addEventListener('DOMContentLoaded', attach, { once: true });
+    })();
+    """#
+}

@@ -1,0 +1,24 @@
+name: Report a bug
+description: Something in Petunia does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for taking the time. Give it a short title above, and please tell me about one problem at a time.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you do, and what went wrong? If it was about one song, its name helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Pictures or a video
+      description: If you can see the problem on the screen, drag a picture or a short video here, so that I see exactly what you see.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Petunia fills this in when you report from its Help menu. If it is empty, write your version of Petunia and of macOS.

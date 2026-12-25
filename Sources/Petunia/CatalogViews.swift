@@ -1,0 +1,763 @@
+import SwiftUI
+
+struct ItemArt: View {
+    let item: CatalogItem
+    var radius: CGFloat = 16
+    var size = ArtSize.card
+    @State private var loaded: (art: String, image: NSImage)?
+    var body: some View {
+        let image = loaded?.art == item.art ? loaded?.image : ImageLoader.ready(item.art, size)
+        ArtworkView(art: image.map(Artwork.image) ?? .empty, radius: radius, ratio: item.wide ? 16 / 9 : 1)
+            .clipShape(item.round ? AnyShape(.circle) : AnyShape(.rect(cornerRadius: radius, style: .continuous)))
+            .task(id: item.art) {
+                guard !item.art.isEmpty, ImageLoader.ready(item.art, size) == nil, let i = await ImageLoader.load(item.art, size), !Task.isCancelled else { return }
+                withAnimation(.smooth(duration: 0.25)) { loaded = (item.art, i) }
+            }
+    }
+}
+
+struct SolidButton: View {
+    @Environment(Player.self) private var player
+    let title: String, symbol: String, color: Color
+    let action: () -> Void
+    @State private var pressed = false   // and the music has not started yet
+    var body: some View {
+        let waits = pressed && player.starting
+        // A solid color, because tinted glass loses its color when the window is not active.
+        Button { action(); withAnimation(.smooth(duration: 0.25)) { pressed = true } } label: {
+            Label { Text(title) } icon: {
+                Image(systemName: symbol).opacity(waits ? 0 : 1).scaleEffect(waits ? 0.5 : 1)
+                    .overlay { if waits { ProgressView().controlSize(.small).environment(\.colorScheme, .light).transition(.scale(scale: 0.5).combined(with: .opacity)) } }
+            }
+            .fontWeight(.semibold).foregroundStyle(.black.opacity(0.88))
+            .padding(.horizontal, 22).frame(height: 40).background(color, in: .capsule).contentShape(.capsule)
+        }
+        .buttonStyle(PressStyle(depth: 0.93)).animation(.smooth(duration: 0.3), value: waits)
+        .onChange(of: player.starting) { if !player.starting { pressed = false } }
+    }
+}
+
+struct QuietStyle: ButtonStyle {
+    var height: CGFloat = 36
+    func makeBody(configuration: Configuration) -> some View { Quiet(configuration: configuration, height: height) }
+    private struct Quiet: View {
+        let configuration: Configuration, height: CGFloat
+        @Environment(\.isEnabled) private var enabled
+        @State private var hover = false
+        var body: some View {
+            configuration.label.labelStyle(.titleAndIcon).fontWeight(.medium).foregroundStyle(.white).lineLimit(1).fixedSize()
+                .padding(.horizontal, height * 0.47).frame(height: height).background(.white.opacity(hover && enabled ? 0.17 : 0.1), in: .capsule).contentShape(.capsule).opacity(enabled ? 1 : 0.45)
+                .scaleEffect(configuration.isPressed ? 0.94 : 1)
+                .animation(configuration.isPressed ? .smooth(duration: 0.09) : .spring(duration: 0.42, bounce: 0.42), value: configuration.isPressed)
+                .onHover { h in withAnimation(.smooth(duration: 0.18)) { hover = h } }
+        }
+    }
+}
+
+struct Switcher<T: Hashable>: View {
+    let options: [(value: T, title: String)], picked: T
+    let pick: (T) -> Void
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.value) { o in
+                Button { pick(o.value) } label: { name(o.title).foregroundStyle(.white).contentShape(.capsule) }
+                    .buttonStyle(PressStyle()).placed(o.value).accessibilityAddTraits(o.value == picked ? .isSelected : [])
+            }
+        }
+        .lit(picked) { HStack(spacing: 0) { ForEach(options, id: \.value) { name($0.title).foregroundStyle(.black) } } }
+        .padding(2).background(.white.opacity(0.1), in: .capsule)
+    }
+    private func name(_ title: String) -> some View { Text(title).fontWeight(.medium).padding(.horizontal, 15).frame(height: 32) }
+}
+
+private struct NamePlaces: PreferenceKey {
+    static var defaultValue: [AnyHashable: Anchor<CGRect>] { [:] }
+    static func reduce(value: inout [AnyHashable: Anchor<CGRect>], nextValue: () -> [AnyHashable: Anchor<CGRect>]) { value.merge(nextValue()) { $1 } }
+}
+private extension View {
+    func placed(_ id: some Hashable) -> some View { anchorPreference(key: NamePlaces.self, value: .bounds) { [AnyHashable(id): $0] } }
+    /// A light that slides to the picked name. `dark` is the same row in dark letters, seen only under the light.
+    func lit(_ picked: (some Hashable)?, names: NamesOpen = .all, first: CGRect = .zero, @ViewBuilder dark: @escaping () -> some View) -> some View {
+        overlayPreferenceValue(NamePlaces.self) { places in
+            GeometryReader { g in
+                if let picked, let r = places[AnyHashable(picked)].map({ g[$0] }) {
+                    dark().frame(width: g.size.width, height: g.size.height).background(Color(white: 0.93))
+                        .mask(alignment: .topLeading) { Capsule().frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY) }
+                        .animation(.spring(duration: 0.45, bounce: 0.14), value: picked).modifier(Fan(names: names, first: first, light: r))
+                }
+            }
+            .allowsHitTesting(false).accessibilityHidden(true)
+        }
+    }
+}
+
+/// How far the row of names has opened: not yet, one name in the middle, or all of them.
+enum NamesOpen { case none, one, all }
+
+/// The names open like the covers: one shows up in the middle and the others come out from its edges.
+private struct Fan: ViewModifier {
+    let names: NamesOpen, first: CGRect
+    var light: CGRect?   // used for the light: the name under it. It lights up after that name has stopped
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+        let up = names != .none, out = names == .all, first = first, light = light, still = reduceMotion
+        // Changes further down also move what is above them, so the order of these matters.
+        content
+            .scaleEffect(up || still ? 1 : 0.6)
+            .animation(.spring(duration: 0.5, bounce: 0.22), value: up)
+            .visualEffect { c, g in
+                let n = Name(g, first, light), at = out || still
+                return c.scaleEffect(n.side == 0 || at ? 1 : 0.04, anchor: n.edge).offset(x: at ? 0 : n.way)
+            }
+            .animation(.smooth(duration: 0.84), value: out)
+            .visualEffect { c, g in c.opacity((light == nil && Name(g, first, nil).side == 0 ? up : out) ? 1 : 0) }
+            .animation(.smooth(duration: 0.25), value: up).animation(.smooth(duration: 0.35).delay(light == nil ? 0.03 : 0.55), value: out)
+    }
+    private struct Name {
+        let side: Int, way: CGFloat, edge: UnitPoint
+        nonisolated init(_ g: GeometryProxy, _ first: CGRect, _ light: CGRect?) {
+            let r = light ?? g.frame(in: .named(Fan.row)), seen = g.bounds(of: .scrollView)?.midX ?? 0
+            let middle = (light == nil ? r.minX : 0) + seen - first.midX
+            side = r.minX > first.minX + 1 ? 1 : r.minX < first.minX - 1 ? -1 : 0
+            way = middle + (side > 0 ? first.maxX - r.minX : side < 0 ? first.minX - r.maxX : 0)
+            let x = side > 0 ? r.minX : side < 0 ? r.maxX : r.midX
+            edge = UnitPoint(x: (light == nil ? x - r.minX : x) / max(g.size.width, 1), y: 0.5)
+        }
+    }
+    nonisolated static let row = "names"
+    nonisolated static func middle(_ g: GeometryProxy) -> CGRect? {
+        guard let seen = g.bounds(of: .scrollView), abs(seen.midX - g.size.width / 2) <= g.size.width / 2 + 4 else { return nil }
+        return g.frame(in: .named(row))
+    }
+}
+
+extension NSScroller {
+    /// The width of a scroll bar that is always visible, or 0 when it floats.
+    static var lane: CGFloat { preferredScrollerStyle == .legacy ? scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0 }
+}
+
+struct Chips<T: Identifiable>: View where T.ID: Sendable {
+    let items: [T]
+    let title: (T) -> String, selected: (T) -> Bool
+    var centered = false
+    var names = NamesOpen.all
+    /// More names are coming. They are added at the end, so no name moves.
+    var more = false
+    let tap: (T) -> Void
+    @State private var position = ScrollPosition(edge: .leading)
+    @State private var room = 0.0
+    @State private var row = SideRow()
+    @State private var first = CGRect.zero
+    private var overflows: Bool { more || row.width > room + 1 }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if overflows { ArrowButton(title: "Previous", symbol: "chevron.left") { move(to: row.x - row.window * 0.7) }.disabled(row.x < 1).opacity(names == .all ? 1 : 0).animation(.smooth(duration: 0.3).delay(0.4), value: names) }
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(items) { i in
+                        Button { tap(i); withAnimation(.smooth) { position.scrollTo(id: i.id, anchor: .center) } } label: {
+                            name(i).foregroundStyle(.white).background(.white.opacity(0.1), in: .capsule).contentShape(.capsule)
+                        }
+                        .buttonStyle(PressStyle()).accessibilityAddTraits(selected(i) ? .isSelected : []).modifier(Fan(names: names, first: first)).placed(i.id).transition(.opacity)
+                            .onGeometryChange(for: CGRect?.self) { Fan.middle($0) } action: { if let r = $0, names == .none { first = r } }
+                    }
+                }
+                .scrollTargetLayout()
+                .coordinateSpace(.named(Fan.row))
+                .lit(items.first(where: selected)?.id, names: names, first: first) { HStack(spacing: 8) { ForEach(items) { name($0).foregroundStyle(.black) } } }
+                .frame(minWidth: centered && !overflows ? room : 0)
+            }
+            .pulled($position, $row)
+            .mask {
+                HStack(spacing: 0) {
+                    LinearGradient(colors: [row.x > 1 ? .clear : .black, .black], startPoint: .leading, endPoint: .trailing).frame(width: 28)
+                    Color.black
+                    LinearGradient(colors: [.black, row.x < row.end - 1 ? .clear : .black], startPoint: .leading, endPoint: .trailing).frame(width: 28)
+                }
+            }
+            .overlay { if overflows { Wheel { position.scrollTo(x: min(max(row.x - $0, 0), row.end)) } } }
+            if overflows { ArrowButton(title: "Next", symbol: "chevron.right") { move(to: row.x + row.window * 0.7) }.disabled(row.x > row.end - 1).opacity(names == .all ? 1 : 0).animation(.smooth(duration: 0.3).delay(0.4), value: names) }
+        }
+        .frame(height: 32).frame(maxWidth: .infinity)
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { room = $0 }
+    }
+    private func name(_ i: T) -> some View { Text(title(i)).fontWeight(.medium).lineLimit(1).padding(.horizontal, 14).frame(height: 32) }
+    private func move(to x: Double) { withAnimation(.smooth) { position.scrollTo(x: min(max(x, 0), row.end)) } }
+}
+
+struct SideRow: Equatable { var x = 0.0, width = 0.0, window = 0.0; var end: Double { max(width - window, 0) } }
+
+private struct Pull: ViewModifier {
+    @Binding var position: ScrollPosition
+    @Binding var row: SideRow
+    @State private var from: Double?
+    func body(content: Content) -> some View {
+        content.scrollIndicators(.never).scrollPosition($position)
+            .onScrollGeometryChange(for: SideRow.self) { SideRow(x: $0.contentOffset.x, width: $0.contentSize.width, window: $0.containerSize.width) } action: { row = $1 }
+            .highPriorityGesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
+                .onChanged { d in
+                    let start = from ?? row.x
+                    from = start
+                    position.scrollTo(x: min(max(start - d.translation.width, 0), row.end))
+                }
+                .onEnded { d in
+                    let start = from ?? row.x
+                    from = nil
+                    withAnimation(.smooth(duration: 0.5)) { position.scrollTo(x: min(max(start - d.predictedEndTranslation.width, 0), row.end)) }
+                }, isEnabled: row.end > 0)
+    }
+}
+private extension View {
+    func pulled(_ position: Binding<ScrollPosition>, _ row: Binding<SideRow>) -> some View { modifier(Pull(position: position, row: row)) }
+}
+
+struct ArrowButton: View {
+    let title: String, symbol: String
+    let action: () -> Void
+    @Environment(\.isEnabled) private var on
+    var body: some View {
+        Button(action: action) { Image(systemName: symbol).font(.system(size: 9, weight: .bold)).frame(width: 20, height: 20).background(.white.opacity(0.12), in: .circle).opacity(on ? 1 : 0.35) }
+            .buttonStyle(IconStyle(reach: 28)).accessibilityLabel(title)
+    }
+}
+
+/// Catches the mouse wheel. Clicks pass through.
+struct Wheel: NSViewRepresentable {
+    let turned: (Double) -> Void
+    func makeNSView(context: Context) -> Catcher { Catcher() }
+    func updateNSView(_ view: Catcher, context: Context) { view.turned = turned }
+    final class Catcher: NSView {
+        var turned: ((Double) -> Void)?
+        override func hitTest(_ point: NSPoint) -> NSView? { NSApp.currentEvent?.type == .scrollWheel ? super.hitTest(point) : nil }
+        override func scrollWheel(with e: NSEvent) {
+            let d = abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) ? e.scrollingDeltaX : e.scrollingDeltaY
+            turned?(e.hasPreciseScrollingDeltas ? d : d * 30)
+        }
+    }
+}
+
+extension AnyTransition {
+    /// For what is around the song: it leaves before the song grows, and returns after the song has stopped.
+    static var around: AnyTransition { .asymmetric(insertion: .opacity.animation(.around(true)), removal: .opacity.animation(.around(false))) }
+    static var after: AnyTransition { .asymmetric(insertion: .opacity.animation(.smooth(duration: 0.26).delay(0.06)), removal: .opacity.animation(.smooth(duration: 0.08))) }
+    static func page(from x: CGFloat) -> AnyTransition {
+        .asymmetric(insertion: .opacity.combined(with: .offset(x: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : x)).animation(.smooth(duration: 0.34).delay(0.07)), removal: .opacity.animation(.smooth(duration: 0.09)))
+    }
+}
+
+extension Animation {
+    static func around(_ comes: Bool) -> Animation { comes ? .smooth(duration: 0.3).delay(0.22) : .smooth(duration: 0.14) }
+}
+
+struct SearchView: View {
+    @Environment(Player.self) private var player
+    @FocusState private var typing: Bool
+    var body: some View {
+        @Bindable var player = player
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.white.opacity(0.6))
+                TextField("Songs, albums, artists", text: $player.query).textFieldStyle(.plain).font(.system(size: 24, weight: .semibold)).focused($typing)
+                    .onSubmit { player.runSearch() }
+                if !player.query.isEmpty {
+                    Button("Clear", systemImage: "xmark.circle.fill") { player.query = "" }.buttonStyle(IconStyle(reach: 36)).foregroundStyle(.white.opacity(0.5)).padding(-11.5)
+                }
+            }
+            .padding(.horizontal, 22).frame(height: 56).background(.white.opacity(0.1), in: .capsule)
+            .frame(maxWidth: 640).padding(.top, 68)
+            if let e = player.results { PageBody(entry: e, top: 18, paired: true) }
+            else if let g = player.genres { PageBody(entry: g, top: 18) }
+            else { Spacer() }
+        }
+        .onAppear { typing = true; player.loadGenres() }
+        .onChange(of: player.searchFocus) { typing = true }
+        .onChange(of: player.mode.isStage) { if player.mode.isStage { typing = false } }   // while a song is open, the field must not take the keys
+        .task(id: player.query) {
+            try? await Task.sleep(for: .milliseconds(650))
+            if !Task.isCancelled { player.runSearch() }
+        }
+    }
+}
+
+struct LibraryView: View {
+    @Environment(Player.self) private var player
+    @Environment(\.margin) private var margin
+    var body: some View {
+        if player.signedIn == true {
+            let tab = player.libraryTab, entry = player.libraryPages[tab], sort = entry?.page?.sort
+            VStack(spacing: 0) {
+                HStack {
+                    Text(tab.place.title).font(.system(size: 30, weight: .bold)).fontWidth(.expanded).accessibilityAddTraits(.isHeader)
+                    if tab.place == .artists {
+                        Switcher(options: [(LibraryTab.artists, "From Your Songs"), (.subscriptions, "Subscriptions")], picked: tab) { player.show($0) }.padding(.leading, 14)
+                    }
+                    Spacer()
+                    if tab == .playlists { Button("New Playlist", systemImage: "plus") { player.saving = Saving() }.buttonStyle(QuietStyle()) }
+                    if let entry, let sort, !sort.options.isEmpty {
+                        Menu(sort.title, systemImage: "arrow.up.arrow.down") {
+                            Picker("Sort by", selection: Binding { sort.title } set: { player.sort(entry, by: $0) }) { ForEach(sort.options, id: \.title) { Text($0.title) } }.pickerStyle(.inline)
+                        }
+                        .menuStyle(.button).buttonStyle(QuietStyle()).menuIndicator(.hidden).fixedSize()
+                    }
+                }
+                .frame(maxWidth: 1040).frame(height: 40).padding(.horizontal, margin + NSScroller.lane / 2).padding(.top, 68)
+                if let entry { PageBody(entry: entry, top: 20, filters: false, empty: "No \(tab == .all ? "music" : tab.title.lowercased()) here yet").id("\(entry.id) \(sort?.title ?? "")").transition(.page(from: player.forward ? 32 : -32)) } else { Spacer() }
+            }
+            .id(tab.place).transition(.page(from: player.forward ? 32 : -32))
+            .onAppear { if player.top == nil { player.loadLibrary() } }
+        } else {
+            VStack(spacing: 12) {
+                Text("Your library").font(.system(size: 34, weight: .bold)).fontWidth(.expanded)
+                Text("Sign in to see your playlists, albums and liked songs.").foregroundStyle(.white.opacity(0.75))
+                SolidButton(title: "Sign in with Google", symbol: "person.crop.circle", color: .white) { player.signIn() }.padding(.top, 12)
+            }
+        }
+    }
+}
+
+struct PageScreen: View {
+    let entry: CatalogEntry
+    @State private var palette: Palette?
+    @Environment(Player.self) private var player
+    var body: some View {
+        ZStack {
+            Backdrop(palette: palette ?? player.palette)
+            PageBody(entry: entry, top: 84, palette: palette)
+        }
+        .task(id: entry.header?.art) {
+            if let a = entry.header?.art, !a.isEmpty, let i = await ImageLoader.load(a, .large) { let p = await Palette.of(i); withAnimation(.smooth(duration: 0.7)) { palette = p } }
+        }
+    }
+}
+
+struct ProfileView: View {
+    @Environment(Player.self) private var player
+    var body: some View {
+        ZStack {
+            if let e = player.profile { PageScreen(entry: e) } else { Backdrop(palette: player.palette) }
+        }
+        .onAppear { if player.top == nil { player.loadProfile() } }
+    }
+}
+
+struct PageBody: View {
+    @Environment(Player.self) private var player
+    @Environment(\.margin) private var margin
+    let entry: CatalogEntry
+    var top: CGFloat
+    var palette: Palette?
+    var filters = true
+    /// Search results have two columns. Lists of songs have one, so they read in the order they play.
+    var paired = false
+    var empty = "Nothing here"
+    @State private var scrolls = true
+    @State private var ending = false
+
+    var body: some View {
+        let palette = palette ?? player.palette, accent = palette.accent
+        // The cover and the name are already known from what was clicked, so they show before the rest.
+        if let page = entry.page ?? (entry.loading && entry.header?.art.isEmpty == false ? CatalogPage() : nil) {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 34) {
+                    let titled = entry.header?.title.isEmpty == false
+                    if titled, let h = entry.header { PageHeader(header: h, shuffle: page.shuffle ?? "", accent: accent, waiting: entry.page == nil) }
+                    if filters, !page.filters.isEmpty { Chips(items: page.filters, title: \.title, selected: \.selected, centered: !titled) { player.refine(entry, $0) } }
+                    if !titled, let s = page.shuffle, !s.isEmpty { SolidButton(title: "Shuffle All", symbol: "shuffle", color: accent) { player.start(s) } }
+                    if page.sections.isEmpty, !entry.loading { Text(empty).font(.title2.bold()).foregroundStyle(.white.opacity(0.6)) }
+                    ForEach(page.sections) { SectionView(section: $0, palette: palette, paired: paired, numbered: page.header != nil && page.header?.artist == false && $0.id == 0) }
+                }
+                // A scroll bar that is always visible takes room on one side. This keeps the content in the middle.
+                .frame(maxWidth: 1040).padding(.horizontal, margin + (scrolls ? 0 : NSScroller.lane / 2)).padding(.top, top).padding(.bottom, player.hasTrack ? 200 : 50)
+                .frame(maxWidth: .infinity).offset(x: scrolls ? NSScroller.lane / 2 : 0)
+            }
+            .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height > $0.containerSize.height } action: { scrolls = $1 }
+            // A long list loads more two screens before its end.
+            .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY < $0.containerSize.height * 2 } action: { ending = $1 }
+            .onChange(of: ending && !entry.loading ? page.next.first : nil, initial: true) { if $1 != nil { player.loadMore(entry) } }
+            .animation(.smooth(duration: 0.25), value: entry.page == nil)
+            .id(entry.address)
+            .mask {
+                VStack(spacing: 0) {
+                    if top > 40 { Color.clear.frame(height: 44); LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 36) }
+                    else { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 16) }
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 60)
+                    Color.clear.frame(height: player.hasTrack ? 132 : 0)
+                }
+            }
+        } else if entry.loading {
+            ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            VStack(spacing: 12) {
+                Text("YouTube Music is not responding").font(.title2.bold())
+                Text("Check your connection and try again.").foregroundStyle(.white.opacity(0.7))
+                Button("Try Again") { player.reload(entry) }.buttonStyle(QuietStyle())
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+struct PageHeader: View {
+    @Environment(Player.self) private var player
+    let header: CatalogPage.Header
+    let shuffle: String
+    let accent: Color
+    var waiting = false
+    private var shuffles: Bool { header.play.isEmpty && !shuffle.isEmpty }
+    private var cover: CatalogItem { CatalogItem(id: 0, title: header.title, art: header.art, round: header.artist) }
+    var body: some View {
+        HStack(alignment: header.artist ? .center : .bottom, spacing: 32) {
+            if !header.art.isEmpty {
+                ItemArt(item: cover, size: .large).frame(width: 220).shadow(color: .black.opacity(0.4), radius: 30, y: 16)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Glide(Text(header.title).font(.system(size: 44, weight: .bold)).fontWidth(.expanded))
+                if !header.subtitle.isEmpty, !shuffles { Text(header.subtitle).font(.title3).foregroundStyle(.white.opacity(0.75)).lineLimit(2) }
+                if !header.about.isEmpty { Text(header.about).foregroundStyle(.white.opacity(0.65)).lineLimit(2).frame(maxWidth: 520, alignment: .leading) }
+                HStack(spacing: 10) {
+                    if !header.play.isEmpty { SolidButton(title: "Play", symbol: "play.fill", color: accent) { player.start(header.play) } }
+                    else if shuffles {
+                        HStack(spacing: 16) {
+                            SolidButton(title: "Shuffle All", symbol: "shuffle", color: accent) { player.start(shuffle) }
+                            Text(header.subtitle).font(.title3).foregroundStyle(.white.opacity(0.75))
+                        }
+                    }
+                    else if waiting { Color.clear.frame(width: 0, height: 40) }
+                    if !header.own.isEmpty {
+                        Button("Delete Playlist", systemImage: "trash") { player.deletion = .init(id: header.own, title: header.title) }
+                            .buttonStyle(IconStyle(reach: 40)).background(.white.opacity(0.1), in: .circle).help("Delete Playlist")
+                    }
+                }
+                .padding(.top, 10)
+            }
+        }
+        .padding(.top, 10)
+    }
+}
+
+struct SectionView: View {
+    @Environment(Player.self) private var player
+    let section: CatalogSection
+    let palette: Palette
+    var paired = false
+    var numbered = false
+    @Namespace private var list
+    @State private var position = ScrollPosition(edge: .leading)
+    @State private var row = SideRow()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if !section.title.isEmpty || section.style == .cards {
+                HStack {
+                    Text(section.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    if section.style == .cards, row.end > 0 {
+                        HStack(spacing: 0) {
+                            ArrowButton(title: "Previous", symbol: "chevron.left") { move(-1) }.disabled(row.x < 1)
+                            ArrowButton(title: "Next", symbol: "chevron.right") { move(1) }.disabled(row.x > row.end - 1)
+                        }
+                        .padding(-4)
+                    }
+                }
+            }
+            switch section.style {
+            case .top: if let i = section.items.first { TopResult(item: i, accent: palette.accent) }
+            case .tracks where section.people, .grid:
+                let least: CGFloat = section.people ? 124 : section.items.contains(where: \.wide) ? 240 : 160
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: least), spacing: 22, alignment: .top)], alignment: .leading, spacing: 26) {
+                    ForEach(section.items) { Card(item: $0, fills: true) }
+                }
+            case .tracks:
+                LazyVGrid(columns: paired ? [GridItem(.adaptive(minimum: 400), spacing: 16)] : [GridItem(.flexible())], spacing: 2) {
+                    ForEach(Array(section.items.enumerated()), id: \.offset) { n, i in TrackRow(item: i, number: numbered && i.art.isEmpty ? n + 1 : nil, light: palette.lit, list: list) }
+                }
+                    .padding(.horizontal, -12)
+            case .episodes:
+                LazyVStack(spacing: 4) { ForEach(section.items) { EpisodeRow(item: $0, light: palette.lit, list: list) } }.padding(.horizontal, -12)
+            case .cards:
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .top, spacing: 20) { ForEach(section.items) { Card(item: $0) } }
+                }
+                .pulled($position, $row).scrollClipDisabled()
+            case .buttons:
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 14)], spacing: 14) {
+                    ForEach(section.items) { GenreTile(item: $0) }
+                }
+            }
+        }
+    }
+    private func move(_ way: Double) { withAnimation(.smooth) { position.scrollTo(x: min(max(row.x + way * row.window * 0.8, 0), row.end)) } }
+}
+
+struct GenreTile: View {
+    @Environment(Player.self) private var player
+    let item: CatalogItem
+    @State private var hover = false
+
+    var body: some View {
+        let art = player.genreCovers[item.title], covers = art?.covers ?? [], color = art?.color ?? item.tint ?? .gray
+        Button { player.open(item) } label: {
+            ZStack(alignment: .topLeading) {
+                LinearGradient(colors: [color.mix(with: .black, by: 0.42), color.mix(with: .black, by: 0.68)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                ZStack {
+                    if covers.count > 1 { cover(covers[1], 92).rotationEffect(.degrees(hover ? -12 : -8)).offset(x: hover ? -56 : -48, y: 8) }
+                    if let front = covers.first { cover(front, 112).rotationEffect(.degrees(hover ? 5 : 8)) }
+                }
+                .offset(x: 12, y: 18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                Text(item.title).font(.system(size: 14.5, weight: .bold)).fontWidth(.expanded).lineLimit(2).multilineTextAlignment(.leading)
+                    .shadow(color: .black.opacity(0.5), radius: 4).frame(maxWidth: 116, alignment: .leading).padding(14)
+            }
+            .frame(height: 112).clipShape(.rect(cornerRadius: 16, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(hover ? 0.28 : 0.08)) }
+            .contentShape(.rect)
+        }
+        .buttonStyle(PressStyle(depth: 0.97))
+        .onHover { h in withAnimation(.smooth(duration: 0.3)) { hover = h } }
+    }
+    private func cover(_ image: NSImage, _ side: CGFloat) -> some View {
+        ArtworkView(art: .image(image), radius: 9).frame(width: side, height: side).shadow(color: .black.opacity(0.35), radius: 8, y: 3)
+    }
+}
+
+struct TopResult: View {
+    @Environment(Player.self) private var player
+    let item: CatalogItem
+    let accent: Color
+    var body: some View {
+        HStack(spacing: 24) {
+            ItemArt(item: item).frame(width: item.wide ? 235 : 132, height: 132)
+            VStack(alignment: .leading, spacing: 5) {
+                Glide(Text(item.title).font(.system(size: 28, weight: .bold)).fontWidth(.expanded))
+                Glide(Text(item.subtitle).font(.title3).foregroundStyle(.white.opacity(0.7)))
+                HStack(spacing: 10) {
+                    if !item.play.isEmpty { SolidButton(title: "Play", symbol: "play.fill", color: accent) { player.start(item) } }
+                    if !item.open.isEmpty { Button("View Details") { player.open(item) }.buttonStyle(QuietStyle(height: 40)) }
+                }
+                .padding(.top, 8)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+private struct RowArt: View {
+    let item: CatalogItem, size: CGSize, radius: CGFloat, now: Bool, playing: Bool, hover: Bool, light: Color
+    var body: some View {
+        ItemArt(item: item, radius: radius, size: size.width > 80 ? .tile : .row).frame(width: size.width, height: size.height).clipped()
+            .overlay {
+                if hover || now, !item.play.isEmpty || now {
+                    RoundedRectangle(cornerRadius: radius).fill(.black.opacity(0.55))
+                        .overlay { if now { PlayingBars(color: light, playing: playing) } else { Image(systemName: "play.fill").imageScale(size.width > 80 ? .large : .medium) } }.transition(.opacity)
+                }
+            }
+    }
+}
+private extension View {
+    func row(now: Bool, hover: Bool, in list: Namespace.ID, radius: CGFloat = 12) -> some View {
+        background(.white.opacity(hover ? 0.05 : 0), in: .rect(cornerRadius: radius))
+            .background { if now { RoundedRectangle(cornerRadius: radius).fill(.white.opacity(0.13)).matchedGeometryEffect(id: "now", in: list) } }.contentShape(.rect)
+    }
+}
+
+struct TrackRow: View {
+    @Environment(Player.self) private var player
+    let item: CatalogItem
+    /// Songs of an album have numbers, because they share one cover.
+    var number: Int?
+    let light: Color
+    let list: Namespace.ID
+    @State private var hover = false
+    var body: some View {
+        let now = !item.video.isEmpty && item.video == player.current, playing = player.isPlaying && player.picked.isEmpty
+        Button { item.play.isEmpty ? player.open(item) : player.start(item) } label: {
+            HStack(spacing: 14) {
+                ZStack {
+                    if let number {
+                        if now { PlayingBars(color: light, playing: playing).transition(.scale(scale: 0.4).combined(with: .opacity)) }
+                        else if hover { Image(systemName: "play.fill") } else { Text("\(number)").monospacedDigit().foregroundStyle(.white.opacity(0.55)) }
+                    } else {
+                        RowArt(item: item, size: CGSize(width: 46, height: 46), radius: 7, now: now, playing: playing, hover: hover, light: light)
+                    }
+                }
+                .frame(width: 46)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Glide(Text(item.title).fontWeight(now ? .bold : .medium).foregroundStyle(now ? light : .white), pointed: hover)
+                        if item.play.isEmpty { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(hover ? 0.8 : 0.45)).offset(x: hover ? 2 : 0) }
+                    }
+                    if !item.subtitle.isEmpty { Glide(Text(item.subtitle).font(.callout).foregroundStyle(.white.opacity(now ? 0.8 : 0.62)), pointed: hover) }
+                }
+                Spacer(minLength: 12)
+                if hover, player.canSave(item) {
+                    Button("Save to Playlist", systemImage: "plus") { player.save(item) }.buttonStyle(IconStyle(reach: 32)).foregroundStyle(.white.opacity(0.8)).help("Save to Playlist").transition(.opacity)
+                }
+                Text(item.length).monospacedDigit().foregroundStyle(.white.opacity(now ? 0.8 : 0.55))
+            }
+            .padding(.horizontal, 12).frame(height: 58).row(now: now, hover: hover, in: list)
+        }
+        .buttonStyle(PressStyle(depth: 0.985)).onHover { h in withAnimation(.smooth(duration: 0.15)) { hover = h } }
+        .contextMenu { ItemMenu(item: item) }
+    }
+}
+
+struct EpisodeRow: View {
+    @Environment(Player.self) private var player
+    let item: CatalogItem, light: Color
+    let list: Namespace.ID
+    @State private var hover = false
+    var body: some View {
+        let now = !item.video.isEmpty && item.video == player.current, playing = player.isPlaying && player.picked.isEmpty
+        Button { player.start(item) } label: {
+            HStack(spacing: 18) {
+                RowArt(item: item, size: CGSize(width: 142, height: 80), radius: 10, now: now, playing: playing, hover: hover, light: light)
+                    .overlay(alignment: .bottom) {
+                        if item.played > 0 { Capsule().fill(.white.opacity(0.3)).overlay(alignment: .leading) { GeometryReader { Capsule().fill(light).frame(width: $0.size.width * min(item.played, 100) / 100) } }.frame(height: 3).padding(7) }
+                    }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.title).font(.system(size: 14, weight: now ? .bold : .semibold)).foregroundStyle(now ? light : .white).lineLimit(2)
+                    if !item.about.isEmpty { Text(item.about).font(.callout).foregroundStyle(.white.opacity(0.62)).lineLimit(1) }
+                    Text(item.subtitle).font(.callout).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+                }
+                Spacer(minLength: 12)
+                if hover, player.canSave(item) {
+                    Button("Save to Playlist", systemImage: "plus") { player.save(item) }.buttonStyle(IconStyle(reach: 32)).foregroundStyle(.white.opacity(0.8)).help("Save to Playlist").transition(.opacity)
+                }
+                Text(item.length).monospacedDigit().foregroundStyle(.white.opacity(0.55)).fixedSize()
+            }
+            .multilineTextAlignment(.leading).padding(12).row(now: now, hover: hover, in: list, radius: 16)
+        }
+        .buttonStyle(PressStyle(depth: 0.985)).onHover { h in withAnimation(.smooth(duration: 0.15)) { hover = h } }
+        .contextMenu { ItemMenu(item: item) }
+    }
+}
+
+struct ItemMenu: View {
+    @Environment(Player.self) private var player
+    let item: CatalogItem
+    var body: some View {
+        if !item.play.isEmpty { Button("Play") { player.start(item) } }
+        if player.canSave(item) { Button("Save to Playlist…") { player.save(item) } }
+        if !item.own.isEmpty { Button("Delete Playlist…", role: .destructive) { player.deletion = .init(id: item.own, title: item.title) } }
+        if !item.open.isEmpty { Button("View Details") { player.open(item) } }
+    }
+}
+
+struct Card: View {
+    @Environment(Player.self) private var player
+    let item: CatalogItem
+    var fills = false
+    @State private var hover = false
+    var body: some View {
+        let width: CGFloat? = fills ? nil : item.wide ? 280 : 172
+        Button { item.open.isEmpty ? player.start(item) : player.open(item) } label: {
+            VStack(alignment: item.round ? .center : .leading, spacing: 3) {
+                ItemArt(item: item, radius: 14).frame(width: width)
+                    .overlay(alignment: .bottomTrailing) {
+                        if hover, !item.play.isEmpty {
+                            Button("Play", systemImage: "play.fill") { player.start(item) }.buttonStyle(IconStyle(reach: 38))
+                                .foregroundStyle(.black).frame(width: 38, height: 38).background(.white, in: .circle).padding(10).transition(.opacity)
+                        }
+                    }
+                    .padding(.bottom, 6)
+                Glide(Text(item.title).fontWeight(.medium), pointed: hover)
+                Glide(Text(item.subtitle).font(.callout).foregroundStyle(.white.opacity(0.62)), pointed: hover)
+            }
+            .frame(width: width, alignment: item.round ? .center : .leading).frame(maxWidth: fills ? .infinity : nil, alignment: item.round ? .center : .leading).contentShape(.rect)
+        }
+        .buttonStyle(PressStyle(depth: 0.97)).onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+        .contextMenu { ItemMenu(item: item) }
+    }
+}
+
+private struct QueueRow: View {
+    @Environment(Player.self) private var player
+    let item: CatalogItem, now: Bool, list: Namespace.ID
+    @State private var hover = false
+    var body: some View {
+        let light = player.palette.lit
+        Button { player.playQueue(item) } label: {
+            HStack(spacing: 12) {
+                RowArt(item: item, size: CGSize(width: 40, height: 40), radius: 6, now: now, playing: player.isPlaying && player.picked.isEmpty, hover: hover, light: light)
+                VStack(alignment: .leading, spacing: 1) {
+                    Glide(Text(item.title).fontWeight(now ? .bold : .medium).foregroundStyle(now ? light : .white), pointed: hover)
+                    Glide(Text(item.subtitle).font(.callout).foregroundStyle(.white.opacity(now ? 0.8 : 0.62)), pointed: hover)
+                }
+                Spacer(minLength: 6)
+                Text(item.length).font(.callout).monospacedDigit().foregroundStyle(.white.opacity(now ? 0.8 : 0.55))
+            }
+            .padding(.horizontal, 12).frame(height: 54).row(now: now, hover: hover, in: list)
+        }
+        .buttonStyle(PressStyle(depth: 0.98)).onHover { h in withAnimation(.smooth(duration: 0.15)) { hover = h } }
+        .contextMenu { if player.canSave(item) { Button("Save to Playlist…") { player.save(item) } } }
+    }
+}
+
+/// Empty rows while Up Next loads, so nothing moves when the songs come.
+private struct QueueSkeleton: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dim = false
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(0..<10, id: \.self) { i in
+                HStack(spacing: 12) {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous).frame(width: 40, height: 40)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Capsule().frame(width: [132, 96, 154, 118, 142][i % 5], height: 9)
+                        Capsule().frame(width: [84, 110, 70, 98, 62][i % 5], height: 8).opacity(0.6)
+                    }
+                    Spacer(minLength: 6)
+                    Capsule().frame(width: 26, height: 8).opacity(0.6)
+                }
+                .padding(.horizontal, 12).frame(height: 54)
+            }
+        }
+        .foregroundStyle(.white.opacity(0.13)).padding(.horizontal, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).clipped()
+        .opacity(dim ? 0.5 : 1).animation(reduceMotion ? nil : .easeInOut(duration: 0.95).repeatForever(), value: dim)
+        .onAppear { dim = true }.accessibilityElement().accessibilityLabel("Loading what plays next")
+    }
+}
+
+struct QueuePanel: View {
+    @Environment(Player.self) private var player
+    @Namespace private var list
+    @State private var seen: [String] = []
+    private static let edge: CGFloat = 12, first = UnitPoint(x: 0.5, y: 0.02)
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Up Next").font(.title3.bold())
+                Spacer()
+                Button("Close", systemImage: "xmark") { player.toggleQueue() }.buttonStyle(IconStyle(reach: 32)).foregroundStyle(.white.opacity(0.6)).padding(-10.5)
+            }
+            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 8)
+            ZStack {
+                if player.queueWaits { QueueSkeleton().transition(.opacity) } else if player.queue.isEmpty {
+                    Text("Nothing in Up Next yet").foregroundStyle(.white.opacity(0.6)).frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            LazyVStack(spacing: 0) {
+                                ForEach(player.queue) { row in
+                                    QueueRow(item: row.item, now: row.id == player.inQueue, list: list)
+                                }
+                            }
+                            .scrollTargetLayout().padding(.horizontal, 8).padding(.vertical, Self.edge)
+                        }
+                        .scrollIndicators(.never)
+                        .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.99) { seen = $0 }
+                        .onAppear { proxy.scrollTo(player.inQueue, anchor: Self.first) }
+                        // The list moves only when the song that is playing is out of view.
+                        .onChange(of: player.inQueue) { if let now = player.inQueue, !seen.contains(now) { withAnimation(Player.turn) { proxy.scrollTo(now, anchor: Self.first) } } }
+                    }
+                    .mask { VStack(spacing: 0) { fade(.bottom); Rectangle(); fade(.top) } }.padding(.bottom, 8)
+                    .transition(.opacity)
+                }
+            }
+        }
+        .frame(width: SongLayout.queue - Dock.side).glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .task(id: player.videoID) { player.refreshQueue() }
+    }
+    private func fade(_ from: UnitPoint) -> some View { LinearGradient(colors: [.black, .clear], startPoint: from, endPoint: from == .top ? .bottom : .top).frame(height: Self.edge) }
+}

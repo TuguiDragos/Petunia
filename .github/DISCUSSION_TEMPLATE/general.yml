@@ -1,0 +1,13 @@
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Ask a question, share an idea or just say hello. If something does not work, please
+        [report it as a bug](https://github.com/TuguiDragos/Petunia/issues/new?template=bug_report.yml), so that I do not miss it.
+  - type: textarea
+    id: message
+    attributes:
+      label: What is on your mind?
+      description: Write it in your own words. Pictures are welcome too.
+    validations:
+      required: true
