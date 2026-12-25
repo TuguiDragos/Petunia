@@ -126,6 +126,8 @@ struct Welcome: View {
             .buttonStyle(PressStyle(depth: 0.95)).keyboardShortcut(.defaultAction).padding(.top, 34)
             if player.needsConsent {
                 Button("Continue Without an Account") { player.reviewConsent() }.buttonStyle(QuietStyle(height: 40)).padding(.top, 12)
+                Text("* YouTube will open a page about cookies.\nChoose Reject all or Accept all, just once, and the music can start.")
+                    .font(.callout).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.center).padding(.top, 10)
             }
             Text("You sign in on the real Google page. Petunia never reads or keeps your password.")
                 .font(.callout).foregroundStyle(.white.opacity(0.6)).padding(.top, 24)
