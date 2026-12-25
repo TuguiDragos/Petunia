@@ -5,13 +5,15 @@ import SwiftUI
 struct Keys: NSViewRepresentable {
     @Environment(Player.self) private var player
     let used: (_ clicked: Bool) -> Void
+    let leave: () -> Void
     func makeNSView(context: Context) -> KeysView { KeysView() }
-    func updateNSView(_ view: KeysView, context: Context) { view.press = { player.press($0) }; view.used = used }
+    func updateNSView(_ view: KeysView, context: Context) { view.press = { player.press($0) }; view.used = used; view.leave = leave }
 }
 
 final class KeysView: NSView {
     var press: (UInt16) -> Bool = { _ in false }
     var used: (_ clicked: Bool) -> Void = { _ in }
+    var leave: () -> Void = {}
     private var monitor: Any?
     private var pointer = CGPoint.zero
 
@@ -23,9 +25,18 @@ final class KeysView: NSView {
             let clicked = e.type == .leftMouseDown || e.type == .rightMouseDown
             used(clicked)
             if clicked { window.contentView?.layoutSubtreeIfNeeded() }   // the buttons are back before the click goes on
+            if e.type == .keyDown, e.keyCode == 53, window.attachedSheet == nil, window.styleMask.contains(.fullScreen) { leaveFullScreen(); return nil }
             guard e.type == .keyDown, window.attachedSheet == nil, !(window.firstResponder is NSText),
                   e.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty, press(e.keyCode) else { return e }
             return nil
+        }
+    }
+    /// Esc always leaves full screen, even while you type. macOS ignores it while the window is still growing, so we ask once more.
+    private func leaveFullScreen() {
+        leave()
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.3))
+            if let self, window?.styleMask.contains(.fullScreen) == true { leave() }
         }
     }
     override func updateTrackingAreas() {

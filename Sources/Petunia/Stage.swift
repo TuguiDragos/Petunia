@@ -161,7 +161,7 @@ struct StageView: View {
                 var still = Transaction(); still.disablesAnimations = true   // the cover and the clip start from the same place
                 withTransaction(still) { fly(from: spot(old), to: spot(new)) }
             }
-            .background { WindowChrome(hidden: alone || full, full: $full, filled: $filled, barless: $barless, screen: $screen); DockCover(art: player.art) { player.minimized = $0 }; Keys { wake(clicked: $0) }.ignoresSafeArea() }
+            .background { WindowChrome(hidden: alone || full, full: $full, filled: $filled, barless: $barless, screen: $screen); DockCover(art: player.art) { player.minimized = $0 }; Keys(used: { wake(clicked: $0) }, leave: stepBack).ignoresSafeArea() }
             .onChange(of: "\(mode) \(player.isAd) \(full) \(player.showQueue)") { wake() }
             .onReceive(NotificationCenter.default.publisher(for: NSMenu.didSendActionNotification)) { _ in wake() }
             .task(id: player.isPlaying) {   // the short pause between two songs does not bring the controls back
@@ -224,7 +224,6 @@ struct StageView: View {
             .overlay { if overDock { flyingCover } }
             .overlay(alignment: .leading) { sideMenu }
             .overlay(alignment: .topLeading) { wayBack }
-            .background { if filled { Button("Exit Full Screen", action: stepBack).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) } }
             .environment(\.margin, filled ? 20 + SideMenu.width(player.preferences.menuOpen) + 28 : 48)
             .environment(\.coverFlying, flight != nil)
             .environment(\.docked, docked)
@@ -310,7 +309,7 @@ struct StageView: View {
     }
     /// Esc first makes the clip smaller, then leaves full screen.
     private func stepBack() {
-        if full { withAnimation(.smooth(duration: 0.5)) { full = false } } else { NSApp.mainWindow?.toggleFullScreen(nil) }
+        if full { withAnimation(.smooth(duration: 0.5)) { full = false } } else { NSApp.windows.first { $0.styleMask.contains(.fullScreen) }?.toggleFullScreen(nil) }
     }
 
     /// The cover flies from one place to the other, with the clip under it. If you go back while it flies, it turns around from where it is.
