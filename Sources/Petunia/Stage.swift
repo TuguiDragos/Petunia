@@ -376,6 +376,9 @@ struct StageView: View {
         if on {
             guard !adCard else { return player.adPlaced ? showAd() : wait() }
             adShown = 0; adCard = true
+            // Nothing may cover an ad, not even a picture on its way to the clip.
+            if flight != nil { flights += 1; land(on: spot(player.mode)) }
+            clipShown = 1
             carry(to: 1)
             if player.adPlaced { showAd() } else { wait() }
         } else if adCard, player.mode == .video, player.still != nil {
