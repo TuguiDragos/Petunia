@@ -142,18 +142,13 @@ struct VolumeBar: View {
     }
 }
 
-/// YouTube Music shuffles once for each click, so the button lights up only for a moment.
+/// YouTube Music shuffles once for each click, so the button is lit only until the new order is here.
 struct ShuffleButton: View {
     @Environment(Player.self) private var player
-    @State private var presses = 0
-    @State private var lit = false
     var body: some View {
-        Button("Shuffle", systemImage: "shuffle") { player.shuffle(); presses += 1; withAnimation(.smooth(duration: 0.15)) { lit = true } }
-            .flows(lit ? player.palette.accent : .white.opacity(0.7)).help("Shuffle what comes next")
-            .task(id: presses) {
-                try? await Task.sleep(for: .seconds(1.2))
-                if !Task.isCancelled { withAnimation(.smooth(duration: 0.5)) { lit = false } }
-            }
+        let on = player.shuffles
+        Button("Shuffle", systemImage: "shuffle") { player.shuffle() }
+            .flows(on ? player.palette.accent : .white.opacity(0.7)).animation(.smooth(duration: on ? 0.12 : 0.35), value: on).help("Shuffle what comes next")
     }
 }
 

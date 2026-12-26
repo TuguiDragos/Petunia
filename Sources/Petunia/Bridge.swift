@@ -194,8 +194,10 @@ enum Bridge {
           v.requestVideoFrameCallback?.(tell); setTimeout(tell, 400);   // wait for a real picture. A paused clip may never report one
         }, 30);
       };
-      let watched = null, listed = null, told = 0;
-      const listing = new MutationObserver(() => { clearTimeout(told); told = setTimeout(() => sendQueue(), 220); });
+      let watched = null, listed = null, told = 0, eager = 0;
+      // YouTube changes its list in small steps. When you have just asked for a new one, it is sent sooner.
+      const listing = new MutationObserver(() => { clearTimeout(told); told = setTimeout(() => sendQueue(), performance.now() < eager ? 60 : 220); });
+      const hurry = () => { eager = performance.now() + 4000; };
       const watcher = new MutationObserver(() => { if (isAd() !== (card && !leaving)) send(); });
       // Auto plays clips at 720p, which is clear and light on memory. YouTube goes lower by itself on a slow connection. A change of quality stops the music
       // for a moment, so we ask for it while a song starts. With Video off, the clip plays at the lowest quality. The sound is always the same.
@@ -588,7 +590,7 @@ enum Bridge {
         seek: t => { if (isAd()) return; forget(); jump = { to: t, id: api()?.getVideoData?.()?.video_id }; handlers.seekto ? handlers.seekto({ action: 'seekto', seekTime: t }) : (video().currentTime = t); },
         volume: x => { api()?.setVolume ? api().setVolume(Math.round(x * 100)) : (video().volume = x); },
         like: () => { $('button', likeBox() ?? undefined)?.click(); setTimeout(send, 600); },
-        shuffle: () => control('shuffle', 'Shuffle')?.click(),
+        shuffle: () => { hurry(); control('shuffle', 'Shuffle')?.click(); },
         repeat: () => { control('repeat', 'Repeat')?.click(); setTimeout(send, 300); },
         playlists: video => playlistsFor(video),
         save: (video, to) => { const [playlist, on] = JSON.parse(to); return save(video, playlist, on); },
@@ -605,7 +607,7 @@ enum Bridge {
         more: (id, next) => rest(next).then(r => post({ kind: 'more', id, ...readRest(r) }), () => post({ kind: 'more', id })),
         start: async endpoint => {
           const e = JSON.parse(endpoint), w = e.watchEndpoint ?? e.watchPlaylistEndpoint, before = location.href, was = song(), at = video()?.currentTime ?? 0;
-          forget(); stay(0); go(e);
+          forget(); hurry(); stay(0); go(e);
           await sleep(5000);
           // If nothing changed, opens the song at its normal address.
           if (w && location.href === before && song() === was && was !== w.videoId && (video()?.currentTime ?? 0) >= at) {
@@ -619,7 +621,7 @@ enum Bridge {
         light: on => { lit = on; if (on) { seen = 0; follow(); } },
         cleared: () => { cleared(); settle(); },
         quality: lines => { wanted = lines; since = Date.now(); prefer(); sharpen(); setTimeout(send, 400); },
-        playQueue: i => { const e = queued()[i]; forget(); tell(e?.data); stay(0); ($('ytmusic-play-button-renderer', e) ?? $('.play-button', e))?.click(); },
+        playQueue: i => { const e = queued()[i]; forget(); hurry(); tell(e?.data); stay(0); ($('ytmusic-play-button-renderer', e) ?? $('.play-button', e))?.click(); },
         mode: m => {
           videoMode = m === 'video'; look(isAd()); prefer(); sharpen();
           const t = $('ytmusic-av-toggle'); if (videoMode && t && !t.hasAttribute('toggle-disabled')) $('.video-button', t)?.click();

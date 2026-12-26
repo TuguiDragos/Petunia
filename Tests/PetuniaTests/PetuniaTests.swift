@@ -546,7 +546,7 @@ private func sheet(_ at: (Int) -> Int) -> Data {
 }
 
 @MainActor @Test func upNextWaitsForTheWholeList() async {
-    func row(_ i: Int, _ video: String) -> CatalogItem { var s = CatalogItem(id: i, title: video); s.video = video; return s }
+    func row(_ i: Int, _ video: String) -> CatalogItem { var s = CatalogItem(id: i, title: video); (s.video, s.selected) = (video, i == 0); return s }
     let p = player()
     p.receive(queue: [row(0, "old"), row(1, "older")])
     p.start("endpoint")
@@ -569,6 +569,33 @@ private func sheet(_ at: (Int) -> Int) -> Data {
     s.paired = true
     p.receive(s)
     #expect(p.hasVideo && p.modes.contains(.video))
+}
+
+@MainActor @Test func upNextDoesNotWaitForTheEndOfAnAd() async {
+    func row(_ i: Int, _ title: String, now: Bool = false) -> CatalogItem { var s = CatalogItem(id: i, title: title); (s.video, s.selected) = ("video of \(title)", now); return s }
+    let p = player()
+    p.receive(queue: [row(0, "Old", now: true), row(1, "Older")])
+    p.start("endpoint")
+    var ad = PageState(title: "Shoes", time: 1, duration: 15, paused: false); (ad.ad, ad.next) = (true, .init(title: "New", artist: "A", art: ""))
+    p.receive(ad)
+    p.receive(queue: [row(0, "Old", now: true), row(1, "Older")])
+    #expect(p.queueWaits)
+    p.receive(queue: [row(0, "New", now: true), row(1, "Next")])
+    for _ in 0..<100 where p.queueWaits { try? await Task.sleep(for: .milliseconds(10)) }
+    #expect(!p.queueWaits && p.isAd && p.queue.map(\.item.title) == ["New", "Next"])
+}
+@MainActor @Test func aSongThatYouTubeMovesDoesNotPassOverTheOthers() {
+    func list(_ songs: String) -> [CatalogItem] { songs.enumerated().map { n, c in var i = CatalogItem(id: n, title: "\(c)"); i.video = "\(c)"; return i } }
+    #expect(Player.strays(["a", "b", "c", "d", "e"], ["a", "d", "b", "c", "e"]) == ["d"])
+    #expect(Player.strays(["a", "b", "c"], ["b", "c", "x"]).isEmpty)   // one left and one came
+    let p = player()
+    p.receive(queue: list("abcdefgh"))
+    p.receive(queue: list("afbcdegh"))
+    #expect(p.queue.map(\.id) == ["a 1", "f 1, 1", "b 1", "c 1", "d 1", "e 1", "g 1", "h 1"])   // only this one fades
+    p.receive(queue: list("afbcdegh"))
+    #expect(p.queue[1].id == "f 1, 1")
+    p.receive(queue: list("ahgedcbf"))   // shuffled: whoever has the same place stays, the others fade
+    #expect(p.queue.filter { $0.moved == 0 }.map(\.song) == ["a 1", "d 1"])
 }
 
 @MainActor @Test func videoStaysWhileThePageLooksForTheClip() {

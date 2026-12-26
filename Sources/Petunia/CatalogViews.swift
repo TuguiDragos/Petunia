@@ -917,6 +917,12 @@ struct Card: View {
     }
 }
 
+private extension AnyTransition {
+    /// Songs with a new place fade in one after the other, counted from the one that plays. That one waits until the others have made room.
+    static func dealt(_ n: Int) -> AnyTransition {
+        .asymmetric(insertion: .opacity.animation(.smooth(duration: 0.3).delay(n == 0 ? 0.24 : 0.12 + 0.02 * Double(min(abs(n), 12)))), removal: .opacity.animation(.smooth(duration: 0.12)))
+    }
+}
 private struct QueueRow: View {
     @Environment(Player.self) private var player
     let item: CatalogItem, now: Bool, list: Namespace.ID
@@ -933,7 +939,7 @@ private struct QueueRow: View {
                 Spacer(minLength: 6)
                 Text(item.length).font(.callout).monospacedDigit().foregroundStyle(.white.opacity(now ? 0.8 : 0.55))
             }
-            .padding(.horizontal, 12).frame(height: 54).row(now: now, hover: hover, in: list)
+            .padding(.horizontal, 12).frame(height: 54).row(now: now, hover: hover, in: list)   // the panel counts on this height
         }
         .buttonStyle(PressStyle(depth: 0.98)).onHover { h in withAnimation(.smooth(duration: 0.15)) { hover = h } }
         .contextMenu { if player.canSave(item) { Button("Save to Playlist…") { player.save(item) } } }
@@ -968,9 +974,11 @@ private struct QueueSkeleton: View {
 struct QueuePanel: View {
     @Environment(Player.self) private var player
     @Namespace private var list
-    @State private var seen: [String] = []
-    private static let edge: CGFloat = 12, first = UnitPoint(x: 0.5, y: 0.02)
+    @State private var sight = Sight()
+    private final class Sight { var seen = CGRect.zero }   // the part of the list on screen
+    private static let edge: CGFloat = 12, row: CGFloat = 54, first = UnitPoint(x: 0.5, y: 0.02)
     var body: some View {
+        let now = player.queue.firstIndex { $0.id == player.inQueue }
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Up Next").font(.title3.bold())
@@ -986,16 +994,20 @@ struct QueuePanel: View {
                         ScrollView {
                             LazyVStack(spacing: 0) {
                                 ForEach(player.queue) { row in
-                                    QueueRow(item: row.item, now: row.id == player.inQueue, list: list)
+                                    QueueRow(item: row.item, now: row.id == player.inQueue, list: list).transition(.dealt(row.item.id - (now ?? 0)))
                                 }
                             }
-                            .scrollTargetLayout().padding(.horizontal, 8).padding(.vertical, Self.edge)
+                            .padding(.horizontal, 8).padding(.vertical, Self.edge)
                         }
                         .scrollIndicators(.never)
-                        .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.99) { seen = $0 }
+                        .onScrollGeometryChange(for: CGRect.self) { $0.visibleRect } action: { sight.seen = $1 }
                         .onAppear { proxy.scrollTo(player.inQueue, anchor: Self.first) }
-                        // The list moves only when the song that is playing is out of view.
-                        .onChange(of: player.inQueue) { if let now = player.inQueue, !seen.contains(now) { withAnimation(Player.turn) { proxy.scrollTo(now, anchor: Self.first) } } }
+                        // The list moves only when the song that is playing is out of view, also when YouTube has moved it there.
+                        .onChange(of: now) {
+                            guard let now, let id = player.inQueue else { return }
+                            let top = Self.edge + Self.row * CGFloat(now)
+                            if top < sight.seen.minY || top + Self.row > sight.seen.maxY { withAnimation(Player.turn) { proxy.scrollTo(id, anchor: Self.first) } }
+                        }
                     }
                     .mask { VStack(spacing: 0) { fade(.bottom); Rectangle(); fade(.top) } }.padding(.bottom, 8)
                     .transition(.opacity)
@@ -1004,6 +1016,7 @@ struct QueuePanel: View {
         }
         .frame(width: SongLayout.queue - Dock.side).glassEffect(.regular, in: .rect(cornerRadius: 24))
         .task(id: player.videoID) { player.refreshQueue() }
+        .task(id: player.queue.map(\.song)) { for r in player.queue where !Task.isCancelled { await ImageLoader.load(r.item.art, .row) } }   // before you scroll to them
     }
     private func fade(_ from: UnitPoint) -> some View { LinearGradient(colors: [.black, .clear], startPoint: from, endPoint: from == .top ? .bottom : .top).frame(height: Self.edge) }
 }

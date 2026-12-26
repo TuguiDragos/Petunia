@@ -607,9 +607,12 @@ func clock(_ seconds: Double) -> String {
     }
     func like() { liked.toggle(); likes += 1; engine?.send("like") }
     private(set) var likes = 0
+    /// From the click until the new order is here.
+    private(set) var shuffles = false
     func shuffle() {
+        shuffles = true
         engine?.send("shuffle")
-        Task { try? await Task.sleep(for: .seconds(0.8)); refreshQueue() }
+        Task { try? await Task.sleep(for: .seconds(1.5)); refreshQueue(); shuffles = false }
     }
     func toggleRepeat() { repeats = repeats.next; engine?.send("repeat") }
 
@@ -641,9 +644,43 @@ func clock(_ seconds: Double) -> String {
         let same = queue.filter { $0.item.video == current && !current.isEmpty }
         return (same.first(where: \.item.selected) ?? same.first ?? queue.first(where: \.item.selected))?.id
     }
-    /// A row keeps its identity when YouTube moves a song, so you can see where it goes.
-    struct QueueRow: Identifiable { let id: String, item: CatalogItem }
+    /// A row keeps its identity while the list changes around it. A song that YouTube moves gets a new one each time: it fades out of its place and into the
+    /// new one, because on the way its name would pass over the others.
+    struct QueueRow: Identifiable, Equatable {
+        let song: String, moved: Int, item: CatalogItem
+        var id: String { moved == 0 ? song : "\(song), \(moved)" }
+    }
     private(set) var queue: [QueueRow] = []
+    @ObservationIgnored private var moves: [String: Int] = [:]
+    private func rows(_ list: [CatalogItem]) -> [QueueRow] {
+        var seen: [String: Int] = [:]
+        return list.map { i in
+            seen[i.video, default: 0] += 1
+            let song = "\(i.video) \(seen[i.video]!)"
+            return QueueRow(song: song, moved: moves[song] ?? 0, item: i)
+        }
+    }
+    /// The songs that did not keep their place among the others.
+    nonisolated static func strays(_ old: [String], _ new: [String]) -> Set<String> {
+        let at = Dictionary(old.enumerated().map { ($1, $0) }) { first, _ in first }, both = new.filter { at[$0] != nil }
+        var ends: [Int] = [], before = [Int?](repeating: nil, count: both.count)   // the longest run that is still in order
+        for (n, song) in both.enumerated() {
+            let i = ends.firstIndex { at[both[$0]]! >= at[song]! } ?? ends.count
+            if i > 0 { before[n] = ends[i - 1] }
+            if i == ends.count { ends.append(n) } else { ends[i] = n }
+        }
+        var strays = Set(both), last = ends.last
+        while let n = last { strays.remove(both[n]); last = before[n] }
+        return strays
+    }
+    private func change(to list: [CatalogItem]) {
+        let new = rows(list), strays = Self.strays(queue.map(\.song), new.map(\.song))
+        guard new != queue else { return }
+        // After Shuffle every song has another place, so nobody slides.
+        let place = Dictionary(queue.enumerated().map { ($1.song, $0) }) { first, _ in first }
+        for (n, r) in new.enumerated() where strays.count > 3 ? place[r.song].map { $0 != n } == true : strays.contains(r.song) { moves[r.song, default: 0] += 1 }
+        withAnimation(queue.isEmpty ? nil : Self.turn) { queue = rows(list); shuffles = false }
+    }
     /// Another song was picked and the list after it is not known yet.
     private(set) var queueWaits = false
     @ObservationIgnored private var queuePatience: Task<Void, Never>?
@@ -658,14 +695,15 @@ func clock(_ seconds: Double) -> String {
         }
     }
     func receive(queue new: [CatalogItem]) {
-        var seen: [String: Int] = [:]
-        let rows = new.map { i in seen[i.video, default: 0] += 1; return QueueRow(id: "\(i.video) \(seen[i.video]!)", item: i) }
         defer { prepare() }
-        guard queueWaits else { return withAnimation(queue.isEmpty ? nil : Self.turn) { queue = rows } }
-        guard !starting, new.count > 1, new.contains(where: { $0.video == videoID }) else { return }   // this is still the old list, or only its first song
+        guard queueWaits else { return change(to: new) }
+        // The new list marks the song that was picked, even while an ad plays before it. Anything else is still the old list, or only its first song.
+        guard new.count > 1, let now = new.firstIndex(where: \.selected), new[now].video == current || new[now].title == title else { return }
+        moves = [:]
+        let rows = rows(new)
         queuePatience?.cancel()
         queuePatience = Task {
-            let covers = rows.prefix(10).map(\.item.art).filter { !$0.isEmpty }, end = ContinuousClock.now + .seconds(1)
+            let covers = rows[now...].prefix(10).map(\.item.art).filter { !$0.isEmpty }, end = ContinuousClock.now + .seconds(0.6)
             for c in covers { Task { await ImageLoader.load(c, .row) } }
             while ContinuousClock.now < end, !Task.isCancelled, !covers.allSatisfy({ ImageLoader.ready($0, .row) != nil }) { try? await Task.sleep(for: .milliseconds(30)) }
             if !Task.isCancelled { withAnimation(.smooth(duration: 0.35)) { queue = rows; queueWaits = false } }
