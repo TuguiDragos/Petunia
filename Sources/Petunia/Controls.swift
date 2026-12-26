@@ -302,9 +302,10 @@ private struct Speaker: View {
     var body: some View {
         let cut: CGFloat = volume > 0 ? 0 : 1
         Image(systemName: "speaker.wave.3.fill", variableValue: volume)
-            .overlay { Cut().trim(from: 0, to: cut).stroke(style: StrokeStyle(lineWidth: 5, lineCap: .round)).blendMode(.destinationOut) }
+            // The round end of a line without length is a dot, so the line also fades.
+            .overlay { Cut().trim(from: 0, to: cut).stroke(style: StrokeStyle(lineWidth: 5, lineCap: .round)).opacity(cut).blendMode(.destinationOut) }
             .compositingGroup()
-            .overlay { Cut().trim(from: 0, to: cut).stroke(style: StrokeStyle(lineWidth: 1.8, lineCap: .round)) }
+            .overlay { Cut().trim(from: 0, to: cut).stroke(style: StrokeStyle(lineWidth: 1.8, lineCap: .round)).opacity(cut) }
             .animation(.smooth(duration: 0.3), value: cut)
     }
     private struct Cut: Shape {
