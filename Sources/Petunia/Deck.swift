@@ -14,6 +14,7 @@ struct Deck: NSViewRepresentable {
     let onShown: (Int) -> Void
     let onChosen: (Int) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.covered) private var covered
 
     func makeNSView(context: Context) -> DeckView { DeckView(items: items, start: start) }
 
@@ -25,6 +26,7 @@ struct Deck: NSViewRepresentable {
         view.lands = lands
         view.lifted = lifted
         view.beside = beside
+        view.covered = covered
     }
 }
 
@@ -96,9 +98,20 @@ final class DeckView: NSView {
             link?.invalidate(); link = nil; scrollEnd?.cancel()
             return
         }
-        if window.firstResponder === window { window.makeFirstResponder(self) }   // so the arrow keys work without a click first
+        takeKeys()
         show()
     }
+    /// Under another page it leaves the keys alone.
+    var covered = false {
+        didSet {
+            guard covered != oldValue else { return }
+            if covered, window?.firstResponder === self { window?.makeFirstResponder(nil) }
+            takeKeys()
+            Task { try? await Task.sleep(for: .seconds(0.3)); takeKeys() }   // the search field lets go of them a little later
+        }
+    }
+    /// So the arrow keys work without a click first.
+    private func takeKeys() { if let window, !covered, window.firstResponder === window { window.makeFirstResponder(self) } }
 
     override func layout() {
         super.layout()
