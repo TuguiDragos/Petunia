@@ -28,7 +28,7 @@ struct PageState: Equatable {
     var lines: [Int] = [], shown = 0
     var under: SongMap?
     var next: Next?
-    struct Next: Equatable { var title, artist, art: String }
+    struct Next: Equatable { var title, artist, art: String, clip = true, video = "" }
 }
 
 /// Only pages of YouTube and Google open here. Other links open in the browser.
@@ -172,7 +172,7 @@ struct Navigation: WebPage.NavigationDeciding {
         case "placed": onPlaced()
         case "settled": onSettled()
         case "auto": onAuto()
-        case "coming": onComing(.init(title: s("title", d), artist: s("artist", d), art: s("art", d)))
+        case "coming": onComing(.init(title: s("title", d), artist: s("artist", d), art: s("art", d), clip: f("clip"), video: s("video", d)))
         case "moves": onMoves()
         case "skip": onSkip(n("way") > 0)
         case "stuck": onStuck()

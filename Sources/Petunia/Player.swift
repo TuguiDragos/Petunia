@@ -256,6 +256,7 @@ func clock(_ seconds: Double) -> String {
         coming = (next, whole, before.title, before.artist, .now + (heard == nil ? 12 : 6))
         early = true
         receive(before)
+        if !next.clip { found(clip: false) }   // the list says so, and the cover does not have to wait for the song
     }
     /// A song started from its card in Discover. The card itself flies to the place of the cover.
     func launch(_ item: CatalogItem, _ colors: Palette) {
@@ -265,7 +266,7 @@ func clock(_ seconds: Double) -> String {
             if let i = ImageLoader.nearest(item.art, .large) { art = .image(i) }
             palette = colors
             begin(item)
-            expect(.init(title: item.title, artist: item.artist.isEmpty ? item.subtitle.components(separatedBy: " • ")[0] : item.artist, art: item.art), whole: !item.video.isEmpty)
+            expect(.init(title: item.title, artist: item.artist.isEmpty ? item.subtitle.components(separatedBy: " • ")[0] : item.artist, art: item.art, video: item.video), whole: !item.video.isEmpty)
             if coming == nil { kept = (item.art, videoID, title); artURL = item.art; loadArt(item.art) }
         }
         carded = true
@@ -315,7 +316,8 @@ func clock(_ seconds: Double) -> String {
         if isPlaying == s.paused { isPlaying = !s.paused }
         if liked != s.liked { liked = s.liked }
         if repeats != s.repeats { repeats = s.repeats }
-        if !s.ad { look(at: s); trim(s) }
+        if !s.ad, coming?.song.clip != false { look(at: s) }
+        if !s.ad { trim(s) }
         if videoID != s.video, !s.ad {
             withAnimation(Self.turn) { videoID = s.video; picked = "" }
             early = true
@@ -405,7 +407,7 @@ func clock(_ seconds: Double) -> String {
     }
     private func found(clip: Bool) {
         clipKnown = true
-        guard hasVideo != clip else { return }
+        guard hasVideo != clip || !clip && mode == .video else { return }
         withAnimation(.smooth) {
             hasVideo = clip
             if !clip, mode == .video { mode = .lyrics }
@@ -478,16 +480,17 @@ func clock(_ seconds: Double) -> String {
     }
 
     private func loadArt(_ url: String) {
+        // It changes together with the name. A small copy from a list is better than the cover of the last song.
+        let small = ImageLoader.nearest(url, .large)
+        if let small { withAnimation(.smooth(duration: 0.45)) { art = .image(small) } }
         Task {
-            // A small copy from a list is better than the cover of the last song.
-            let small = ImageLoader.nearest(url, .large)
             if let small { await show(small, of: url) }
             if let i = await ImageLoader.load(url, .large) { if i !== small { await show(i, of: url) } }
             else if small == nil, url == artURL { withAnimation(.recolor) { art = .empty; palette = .idle } }
         }
     }
     private func show(_ i: NSImage, of url: String) async {
-        if url == artURL { withAnimation(.smooth(duration: 0.45)) { art = .image(i) } }
+        if url == artURL, art != .image(i) { withAnimation(.smooth(duration: 0.45)) { art = .image(i) } }
         let p = await Palette.of(i)
         if url == artURL { withAnimation(.recolor) { palette = p } }
     }

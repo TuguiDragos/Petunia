@@ -60,7 +60,8 @@ private struct CoverPlace: ViewModifier {
     @Environment(\.coverSpots) private var spots
     @Environment(\.coverFlying) private var flying
     func body(content: Content) -> some View {
-        content.opacity(flying ? 0 : 1).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if $0.width > 1 { spots?.tell(spot, .init(rect: $0, radius: radius, lift: spot == .song ? 1 : spot == .deck ? 0.7 : 0), id) } }
+        // Behind a flying cover nothing fades, or the last cover would still be there when it lands.
+        content.transaction { if flying { $0.animation = nil } }.opacity(flying ? 0 : 1).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if $0.width > 1 { spots?.tell(spot, .init(rect: $0, radius: radius, lift: spot == .song ? 1 : spot == .deck ? 0.7 : 0), id) } }
             .onDisappear { spots?.forget(spot, id) }
     }
 }
@@ -579,7 +580,7 @@ struct SongCard: View {
     let centered: Bool
     var body: some View {
         VStack(alignment: centered ? .center : .leading, spacing: 0) {
-            Button { player.lower() } label: { ArtworkView(art: player.art, radius: cover * 0.047).frame(width: cover, height: cover).castsShadow(radius: cover * 0.047).coverSpot(.song, radius: cover * 0.047).contentShape(.rect) }
+            Button { player.lower() } label: { ArtworkView(art: player.art, radius: cover * 0.047).geometryGroup().frame(width: cover, height: cover).castsShadow(radius: cover * 0.047).coverSpot(.song, radius: cover * 0.047).contentShape(.rect) }
                 .buttonStyle(PressStyle(depth: 0.97)).help(player.wayBack).accessibilityLabel(player.wayBack)
             // The names fade into their new place. If they moved with the cover, they would be cut on the way.
             ZStack(alignment: .top) { names.frame(maxWidth: .infinity, alignment: centered ? .center : .leading).id(centered).transition(.around) }.modifier(Landed())

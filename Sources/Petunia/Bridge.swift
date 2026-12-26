@@ -330,7 +330,7 @@ enum Bridge {
       const named = d => d ? { title: text(d.title), artist: text(d.shortBylineText ?? d.longBylineText), art: biggest(d.thumbnail?.thumbnails) } : null;
       const upNext = () => named(playing());
       // Tells the app about the next song right away. YouTube names it only when it starts.
-      const tell = r => { const song = named(r?.data); if (song && !isAd()) post({ kind: 'coming', ...song }); };
+      const tell = r => { const song = named(r?.data); if (song && !isAd()) post({ kind: 'coming', ...song, clip: r.both.some(d => !isSong(d)), video: r.data.videoId ?? '' }); };
       const announce = step => {
         const all = rows(), i = here(all);
         if (i >= 0 && !(step > 0 && repeating() === 'ONE' && video()?.ended)) tell(all[i + step]);

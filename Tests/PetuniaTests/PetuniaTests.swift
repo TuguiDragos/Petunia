@@ -633,6 +633,19 @@ private func sheet(_ at: (Int) -> Int) -> Data {
     #expect(!p.videoWaits)   // from one clip to the next you never wait
 }
 
+@MainActor @Test func theCoverComesAtOnceWhenTheNextSongHasNoClip() {
+    let p = player()
+    var s = PageState(title: "One", artist: "A", time: 9, duration: 100, paused: false, hasVideo: true, video: "1", aspect: 1.8)
+    p.receive(s); p.mode = .video
+    p.expect(.init(title: "Two", artist: "B", art: "", clip: false, video: "2"))
+    #expect(p.mode == .lyrics && !p.modes.contains(.video) && p.title == "Two")
+    p.receive(s)   // the page still talks about the last clip
+    #expect(!p.modes.contains(.video))
+    (s.title, s.artist, s.video, s.hasVideo, s.aspect) = ("Two", "B", "2", false, 0); p.receive(s)
+    #expect(p.mode == .lyrics && !p.hasVideo)
+    p.expect(.init(title: "Three", artist: "C", art: ""))
+    #expect(!p.hasVideo)   // nobody knows yet
+}
 
 @MainActor @Test func aJumpNeverTakesTheLyricsBack() {
     let p = player()
