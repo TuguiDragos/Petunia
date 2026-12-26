@@ -571,6 +571,17 @@ private func sheet(_ at: (Int) -> Int) -> Data {
     #expect(p.hasVideo && p.modes.contains(.video))
 }
 
+@MainActor @Test func videoStaysWhileThePageLooksForTheClip() {
+    let p = player()
+    p.receive(PageState(title: "One", artist: "A", time: 9, duration: 100, paused: false, hasVideo: true, video: "1", aspect: 1.8))
+    p.mode = .video
+    var s = PageState(title: "Two", artist: "B", time: 0, duration: 100, paused: false, video: "2"); s.unsure = true
+    p.receive(s)
+    #expect(p.mode == .video && p.hasVideo)
+    s.unsure = false; p.receive(s)   // now it knows
+    #expect(p.mode == .lyrics && !p.hasVideo)
+}
+
 @MainActor @Test func aJumpNeverTakesTheLyricsBack() {
     let p = player()
     var s = PageState(title: "Song", artist: "A", time: 10, duration: 200, paused: false); s.video = "v"

@@ -160,7 +160,7 @@ enum Bridge {
       // The picture leaves when the new one moves.
       const leave = comes => {
         const since = performance.now(), wait = () => {
-          const w = video(), t = w?.currentTime ?? 0, moves = w?.readyState > 2 && t > 0.05 && comes(t) && (w.videoWidth || !paired() && !hasClip()), ends = isAd() || !videoMode;
+          const w = video(), t = w?.currentTime ?? 0, moves = w?.readyState > 2 && t > 0.05 && comes(t) && (w.videoWidth || known() && !paired() && !hasClip()), ends = isAd() || !videoMode;
           if (!ends && !moves && performance.now() - since < 8000) { staying = requestAnimationFrame(wait); return; }
           staying = 0; send(); post({ kind: 'moves' });
           if (ends) return farewell.remove();
@@ -204,7 +204,9 @@ enum Bridge {
       const KEPT = 5 * 3600e3;   // a quality picked by hand lasts this long, then Auto returns
       let wanted = AUTO, since = 0, asked = '', askedAt = 0;
       const levelsOf = () => (api()?.getAvailableQualityLevels?.() ?? []).filter(l => LINES[l]).sort((x, y) => LINES[y] - LINES[x]);
-      const hasClip = () => $('ytmusic-av-toggle') ? $('ytmusic-av-toggle').hasAttribute('selected-item-has-video') : video()?.videoWidth > 0;
+      // For two seconds after a song from another list, the switch of YouTube still talks about the last one.
+      const known = () => playing()?.videoId === song() || !!versions();
+      const hasClip = () => $('ytmusic-av-toggle') && known() ? $('ytmusic-av-toggle').hasAttribute('selected-item-has-video') : video()?.videoWidth > 0;
       // With Premium, a song and its clip are two recordings.
       const paired = () => !!$('ytmusic-av-toggle')?.hasAttribute('selected-queue-item-has-counterpart');
       // With Video on, the clip plays from the start, because changing to it later would stop the music. With Video off, only the song loads. Sometimes YouTube
@@ -349,7 +351,7 @@ enum Bridge {
           next: ad ? upNext() : null, paused: v.paused, ad, volume: (api()?.getVolume?.() ?? 100) / 100,
           liked: likeBox()?.getAttribute('like-status') === 'LIKE',
           repeat: repeating(),
-          hasVideo: trying || hasClip(), paired: trying || paired(), board: board(api()?.getVideoData?.()?.video_id),
+          hasVideo: trying || hasClip(), unsure: !v.videoWidth && !known(), paired: trying || paired(), board: board(api()?.getVideoData?.()?.video_id),
           video: api()?.getVideoData?.()?.video_id ?? '', origin: ad ? [] : origin(), aspect: v.videoHeight && !staying ? shape(v) : 0,   // the frame takes the new shape together with the new picture
           sheets: ad ? [] : sheets(api()?.getVideoData?.()?.video_id),
           under: ad ? null : under(),

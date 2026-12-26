@@ -347,7 +347,7 @@ func clock(_ seconds: Double) -> String {
     private func look(at s: PageState) {
         if s.paired { return found(clip: true) }   // this picture may belong to the song, not to its clip
         if returned > .now, s.title == reloaded { return }   // a page that has just loaded does not know yet if there is a clip
-        if !s.hasVideo { return found(clip: false) }
+        if !s.hasVideo { if !s.unsure || s.time > 4 { found(clip: false) }; return }
         if let moves = clips[s.video] { return found(clip: moves) }
         guard !s.board.isEmpty else { if s.video.isEmpty || s.time > 3 { found(clip: true) }; return }
         guard s.video != looking else { return }
