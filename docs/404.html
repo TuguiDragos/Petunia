@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>Page not found: Petunia</title>
+  <meta name="description" content="This page is not part of the Petunia site. Everything about Petunia is on the home page.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0d1118">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/favicon-96x96.png" type="image/png" sizes="96x96">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    /* The background of the app, standing still. */
+    body::before {
+      background: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAeCAIAAADlxgqWAAADsklEQVR42nVXzZrbIBCTCD320Fvf/zm7ox6YX+wk33rBBiM0mhHh7z9/AQAgCTC+/kG00LogfQx8KgBAAiAJgkkwmSSTJJnMJDtfyE4L/lSCIJ3JC4hlOhqQqOUdQQyLcb4P8EByfGx/cQ3czLtnMOM2EsYmOQYHIWjEPDjzdw6GKIF0okB4DwBEkPIHhIh6Ssr/SQS0Gzdnk7FuD9YjiBnjyYFa+EjvUlQFwWEXf2eQ3wY21yoJobDE3wNKoEOj+4AJQnxnOs9UGwCIRdhbQH0yN7mK/AKBgSalVaJ2zTzweDwEAAswLdIWYEHMAi3mLcCCJI/2XuvzpiE8E81BFIeNIYmEFBvVgtnZ4gJFmHOTyJZgdEwipAidhyxDEKodPF2RGrKDhyUxedTWweSULNCSm7VgtrAEOUMERVAQgyGMnWdcmq7BJz0zwyTFdk2AFu1QtQhbhBVJKylch1KXNZOhqgaXhjARjWBdDHlSC77qWZZOEi8B0QU0P9zk6prmTLiOL5otwpkbmb1ACcPOyEMJaZlrSzD0vBCiTKCHbEbsFjjmN+Zo5m125WT4mi351eqeTn5WCcV2c8jK0HMcYC9MT0BlGK0oeltyN4DCjiCIpDI9fYIkkidJTx0aZtPVUrDQPOPC1N/oL3IzOGU6evTe4Ui1AxKK2r6LnksdV6PQ3H7x9RNKb+oKTAinSLNz+8Ma3gy+LCa004W/oOrN6fhVfQKKsbf3oZ8W3EUB7liJLrKzUit03aLaZkX5pA7JTzd+ykG8bkBj8z02dk6st58KQuQ68pDCmCmJ9GrqPn6GjIUSUx652tFLNbJRy346iABzyyumA47TiScJQji6ZKShvESToIIrc+IOlBnEWC3hkdA2+xlkph90e5v1sJX1WxYOpVHleDRq1GnrQkYA3Pbzb9aUxkv1u2lciPJeRubguS4DIV7k7qpqgHhlWgh/1J/rYIBHEaiU6zJCAxMUJUmtKAD7pxhqh2S+XTq4UagGJgczYZW2SmttEy2Re8jGb4DBA79Aaq6Guz5kzkeaFcZZ1Ka6i6FuB9O03uDcQm+mdsdvghsoe044HYch3ip6oumWNh9dW3nxFc36rbfCzQxZS/vpYPwWsu96ethuFBJ9sTs9Mu0Aqn0p1lRsXwRJjd+1EOmVmzX49FRKJCuT0hz8N4a+4Puszy8o7VLVLiE2S2o6yDio1FmihV554W2s92N+Pp9f5ZIAejuOde1w8nL2YD/v87FWNyBOWJy//EEC/wE3ao6eR3nCVQAAAABJRU5ErkJggg==") center / 130% 130%;
+    }
+
+    main {
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding: 32px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px));
+      text-align: center;
+    }
+
+    /* The flower is the 0 in 404. */
+    .four {
+      display: flex;
+      align-items: center;
+      gap: 0.06em;
+      margin: 0 0 0.16em;
+      font: 700 clamp(96px, 22vw, 200px) / 1 var(--font);
+      font-stretch: 125%;
+    }
+
+    .four .flower {
+      width: 0.78em;
+      height: 0.78em;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(30px, 6vw, 44px);
+      line-height: 1.1;
+    }
+
+    main p {
+      max-width: 460px;
+      margin: 14px auto 30px;
+      color: var(--text-2);
+      font-size: 19px;
+      text-wrap: balance;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="four" aria-hidden="true">
+      <span>4</span>
+      <svg class="flower" viewBox="-50 -50 100 100" aria-hidden="true">
+          <defs>
+            <path id="flower-edge" d="M0 -50C3.56 -50 7.12 -49.39 10.45 -48.18C13.2 -47.19 15.79 -45.8 18.08 -44.04C19.56 -42.91 20.91 -41.62 22.1 -40.19C22.76 -39.4 23.37 -38.57 23.96 -37.75C24.31 -37.26 24.66 -36.77 25.04 -36.35C25.29 -36.07 25.56 -35.81 25.86 -35.6C26.16 -35.38 26.49 -35.2 26.83 -35.05C27.35 -34.81 27.92 -34.63 28.5 -34.45C29.46 -34.14 30.44 -33.82 31.4 -33.44C33.12 -32.74 34.76 -31.86 36.3 -30.8C38.68 -29.17 40.8 -27.13 42.59 -24.83C44.77 -22.03 46.45 -18.84 47.55 -15.45C48.65 -12.06 49.17 -8.49 49.05 -4.95C48.96 -2.03 48.44 .86 47.47 3.59C46.85 5.34 46.04 7.02 45.05 8.59C44.51 9.47 43.9 10.3 43.3 11.12C42.94 11.61 42.59 12.09 42.31 12.58C42.12 12.91 41.96 13.25 41.85 13.6C41.73 13.95 41.66 14.31 41.62 14.69C41.56 15.26 41.57 15.85 41.57 16.46C41.57 17.47 41.57 18.5 41.5 19.53C41.37 21.38 41.04 23.22 40.51 25C39.69 27.78 38.41 30.42 36.78 32.84C34.79 35.77 32.27 38.36 29.39 40.45C26.51 42.54 23.27 44.14 19.86 45.12C17.06 45.94 14.15 46.33 11.26 46.26C9.4 46.21 7.55 45.96 5.75 45.5C4.75 45.25 3.77 44.94 2.81 44.62C2.23 44.43 1.67 44.24 1.11 44.13C.74 44.05 .37 44 0 44C-.37 44 -.74 44.05 -1.11 44.13C-1.67 44.24 -2.23 44.43 -2.81 44.62C-3.77 44.94 -4.75 45.25 -5.75 45.5C-7.55 45.96 -9.4 46.21 -11.26 46.26C-14.15 46.33 -17.06 45.94 -19.86 45.12C-23.27 44.14 -26.51 42.54 -29.39 40.45C-32.27 38.36 -34.79 35.77 -36.78 32.84C-38.41 30.42 -39.69 27.78 -40.51 25C-41.04 23.22 -41.37 21.38 -41.5 19.53C-41.57 18.5 -41.57 17.47 -41.57 16.46C-41.57 15.85 -41.56 15.26 -41.62 14.69C-41.66 14.31 -41.73 13.95 -41.85 13.6C-41.96 13.25 -42.12 12.91 -42.31 12.58C-42.59 12.09 -42.94 11.61 -43.3 11.12C-43.9 10.3 -44.51 9.47 -45.05 8.59C-46.04 7.02 -46.85 5.34 -47.47 3.59C-48.44 .86 -48.96 -2.03 -49.05 -4.95C-49.17 -8.49 -48.65 -12.06 -47.55 -15.45C-46.45 -18.84 -44.77 -22.03 -42.59 -24.83C-40.8 -27.13 -38.68 -29.17 -36.3 -30.8C-34.76 -31.86 -33.12 -32.74 -31.4 -33.44C-30.44 -33.82 -29.46 -34.14 -28.5 -34.45C-27.92 -34.63 -27.35 -34.81 -26.83 -35.05C-26.49 -35.2 -26.16 -35.38 -25.86 -35.6C-25.56 -35.81 -25.29 -36.07 -25.04 -36.35C-24.66 -36.77 -24.31 -37.26 -23.96 -37.75C-23.37 -38.57 -22.76 -39.4 -22.1 -40.19C-20.91 -41.62 -19.56 -42.91 -18.08 -44.04C-15.79 -45.8 -13.2 -47.19 -10.45 -48.18C-7.12 -49.39 -3.56 -50 -0 -50Z"/>
+            <path id="flower-petal" d="M-.36 -15C-.45 -18.79 -.77 -22.58 -1.35 -26.34C-1.93 -30.11 -2.79 -33.86 -4.03 -37.54C-5.3 -41.34 -6.96 -45.06 -9.1 -48.64C-6.17 -49.54 -3.08 -50 0 -50C3.08 -50 6.17 -49.54 9.1 -48.64C6.96 -45.06 5.3 -41.34 4.03 -37.54C2.79 -33.86 1.93 -30.11 1.35 -26.34C.77 -22.58 .45 -18.79 .36 -15Z"/>
+            <radialGradient id="flower-vinyl" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="50"><stop offset="0.05" stop-color="#121115"/><stop offset="0.34" stop-color="#2f2d34"/><stop offset="0.72" stop-color="#56535e"/><stop offset="1" stop-color="#7e7b87"/></radialGradient>
+            <linearGradient id="flower-label" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe4ac"/><stop offset="1" stop-color="#db9d42"/></linearGradient>
+          </defs>
+          <g class="flower-petals">
+            <use href="#flower-edge" fill="#eac682"/>
+            <g transform="scale(0.976)">
+              <use href="#flower-edge" fill="url(#flower-vinyl)"/>
+              <g fill="#fff5e2" fill-opacity="0.9">
+                <use href="#flower-petal"/><use href="#flower-petal" transform="rotate(72)"/><use href="#flower-petal" transform="rotate(144)"/><use href="#flower-petal" transform="rotate(216)"/><use href="#flower-petal" transform="rotate(288)"/>
+              </g>
+            </g>
+          </g>
+          <g fill="none" stroke="#000" stroke-opacity="0.3" stroke-width="0.6"><circle r="24.3"/><circle r="32"/><circle r="39.6"/></g>
+          <path fill="url(#flower-label)" fill-rule="evenodd" d="M0-16.67a16.67 16.67 0 1 1 0 33.34a16.67 16.67 0 1 1 0-33.34zM0-3.9a3.9 3.9 0 1 0 0 7.8a3.9 3.9 0 1 0 0-7.8z"/>
+          <circle r="12.25" fill="none" stroke="#4a2d06" stroke-opacity="0.34" stroke-width="0.45"/>
+        </svg>
+      <span>4</span>
+    </div>
+    <h1>Nothing is playing here.</h1>
+    <p>This page is not part of the Petunia site. Everything about Petunia is on the home page.</p>
+    <a class="pill pill-large" href="/">Go to the Petunia home page</a>
+  </main>
+  <script src="/flower.js"></script>
+</body>
+</html>

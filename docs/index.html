@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-0fdLNdQb2m2IdS6234xny4IrX5pjs0rHxiDlx6L5+tc='; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Petunia: Free, Open Source YouTube Music App for Mac</title>
+  <meta name="description" content="An unofficial YouTube Music app for Mac, with synced lyrics and video, in the colors of whatever is playing. Notarized by Apple, for macOS 26 or later.">
+  <link rel="canonical" href="https://petunia.tuguidragos.com/">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+  <meta name="author" content="Țugui Dragoș">
+  <meta name="application-name" content="Petunia">
+  <meta name="apple-mobile-web-app-title" content="Petunia">
+  <meta name="theme-color" content="#0d1118">
+  <meta name="color-scheme" content="dark">
+
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/favicon-96x96.png" type="image/png" sizes="96x96">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+
+  <script>
+    {
+      const root = document.documentElement;
+      root.classList.add("js");
+      // Each visit starts on another picture, and no color comes back within four visits.
+      const THEMES = ["discover", "video-up-next", "lyrics", "up-next", "video", "liked-music", "library", "playlist", "artists", "profile"];
+      const HUES = [90, 204, 46, 17, 64, 342, 112, 158, 77, 290];
+      let last = [];
+      try {
+        last = [JSON.parse(localStorage.getItem("cards")) ?? []].flat().filter((card) => card in HUES);
+      } catch { /* First visit, or no storage. */ }
+      const apart = (a, b) => 180 - Math.abs(180 - Math.abs(HUES[a] - HUES[b]));
+      const free = HUES.map((_, card) => card).filter((card) => last.every((old, ago) => apart(card, old) >= (ago ? 25 : 45)));
+      const card = free[Math.floor(Math.random() * free.length)] ?? 0;
+      root.dataset.card = card;
+      root.dataset.theme = THEMES[card];
+      try {
+        localStorage.setItem("cards", JSON.stringify([card, ...last].slice(0, 4)));
+      } catch { /* No storage, nothing to remember. */ }
+    }
+  </script>
+  <link rel="stylesheet" href="/style.css">
+  <!-- Preloaded, because with a CSP Chrome would load them one after another. -->
+  <link rel="preload" href="/flower.js" as="script">
+  <link rel="preload" href="/main.js" as="script">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Petunia">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://petunia.tuguidragos.com/">
+  <meta property="og:title" content="Petunia: an unofficial YouTube Music app for Mac">
+  <meta property="og:description" content="With synced lyrics and video, in the colors of whatever is playing. Free and open source.">
+  <meta property="og:image" content="https://petunia.tuguidragos.com/images/petunia-social.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Petunia icon and name, the words “A YouTube Music app for your Mac” and “Unofficial, free and open source”, above Discover in Petunia, with covers fanned out like cards">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Petunia: an unofficial YouTube Music app for Mac">
+  <meta name="twitter:description" content="With synced lyrics and video, in the colors of whatever is playing. Free and open source.">
+  <meta name="twitter:image" content="https://petunia.tuguidragos.com/images/petunia-social.jpg">
+  <meta name="twitter:image:alt" content="The Petunia icon and name, the words “A YouTube Music app for your Mac” and “Unofficial, free and open source”, above Discover in Petunia, with covers fanned out like cards">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://petunia.tuguidragos.com/#website",
+        "url": "https://petunia.tuguidragos.com/",
+        "name": "Petunia",
+        "alternateName": "petunia.tuguidragos.com",
+        "inLanguage": "en",
+        "publisher": {
+          "@id": "https://tuguidragos.com/#person"
+        }
+      },
+      {
+        "@type": "WebPage",
+        "@id": "https://petunia.tuguidragos.com/#webpage",
+        "url": "https://petunia.tuguidragos.com/",
+        "name": "Petunia: Free, Open Source YouTube Music App for Mac",
+        "description": "An unofficial YouTube Music app for Mac, with synced lyrics and video, in the colors of whatever is playing. Notarized by Apple, for macOS 26 or later.",
+        "inLanguage": "en",
+        "isPartOf": {
+          "@id": "https://petunia.tuguidragos.com/#website"
+        },
+        "about": {
+          "@id": "https://petunia.tuguidragos.com/#app"
+        },
+        "mainEntity": {
+          "@id": "https://petunia.tuguidragos.com/#app"
+        },
+        "author": {
+          "@id": "https://tuguidragos.com/#person"
+        },
+        "primaryImageOfPage": {
+          "@type": "ImageObject",
+          "url": "https://petunia.tuguidragos.com/images/petunia-discover-1280.webp",
+          "width": 1280,
+          "height": 834
+        },
+        "mentions": {
+          "@type": "Service",
+          "name": "YouTube Music",
+          "url": "https://music.youtube.com/",
+          "sameAs": "https://www.wikidata.org/wiki/Q28404534",
+          "provider": {
+            "@type": "Organization",
+            "name": "Google LLC"
+          }
+        },
+        "dateModified": "2026-12-26"
+      },
+      {
+        "@type": "Person",
+        "@id": "https://tuguidragos.com/#person",
+        "name": "Țugui Dragoș",
+        "alternateName": [
+          "Tugui Dragos",
+          "Țugui Dragoș-Constantin",
+          "Tugui Dragos-Constantin",
+          "Dragoș Țugui",
+          "Dragos Tugui",
+          "Dragos-Constantin Tugui",
+          "TuguiDragos"
+        ],
+        "givenName": "Dragoș",
+        "familyName": "Țugui",
+        "url": "https://tuguidragos.com/about/",
+        "mainEntityOfPage": {
+          "@type": "WebPage",
+          "@id": "https://tuguidragos.com/about/#profilepage",
+          "url": "https://tuguidragos.com/about/"
+        },
+        "image": "https://tuguidragos.com/content/images/2026/06/Dragos-Tugui.webp",
+        "jobTitle": "Automation & AI Systems Builder",
+        "description": "Self-taught automation and AI systems builder learning quantum computing in public, running circuits on real IBM Quantum hardware.",
+        "knowsLanguage": [
+          "ro",
+          "en"
+        ],
+        "knowsAbout": [
+          "macOS",
+          "Swift",
+          "SwiftUI",
+          "Quantum Computing",
+          "Qiskit",
+          "Qiskit Runtime",
+          "Qiskit Primitives V2",
+          "IBM Quantum",
+          "OpenQASM 3",
+          "Quantum Algorithms",
+          "Variational Algorithms",
+          "Quantum Information",
+          "Density Matrices",
+          "Quantum Channels",
+          "Quantum Machine Learning",
+          "Quantum Diagonalization",
+          "Variational Quantum Eigensolver",
+          "Bell Test",
+          "Linear Algebra",
+          "Static Code Analysis",
+          "n8n",
+          "n8n Community Nodes",
+          "Workflow Automation",
+          "Multi-Agent AI Systems",
+          "AI Agents",
+          "GoHighLevel",
+          "Vapi",
+          "Apify",
+          "Lead Generation"
+        ],
+        "hasCredential": [
+          {
+            "@type": "EducationalOccupationalCredential",
+            "@id": "https://tuguidragos.com/#cred-fundamentals",
+            "name": "Fundamentals of Quantum Algorithms",
+            "credentialCategory": "badge",
+            "educationalLevel": "Intermediate",
+            "identifier": "PWID-B0998400",
+            "dateCreated": "2026-05-28",
+            "url": "https://www.credly.com/badges/fde7a2cf-7a89-47c4-b4ab-c599ab75878e",
+            "recognizedBy": {
+              "@type": "Organization",
+              "name": "IBM Quantum",
+              "url": "https://www.ibm.com/quantum"
+            }
+          },
+          {
+            "@type": "EducationalOccupationalCredential",
+            "@id": "https://tuguidragos.com/#cred-diagonalization",
+            "name": "Quantum Diagonalization Algorithms",
+            "credentialCategory": "badge",
+            "educationalLevel": "Intermediate",
+            "identifier": "PWID-B1008400",
+            "dateCreated": "2026-06-22",
+            "url": "https://www.credly.com/badges/fb2aaaa0-8c5c-430a-ba58-3da12fc89bc7",
+            "recognizedBy": {
+              "@type": "Organization",
+              "name": "IBM Quantum",
+              "url": "https://www.ibm.com/quantum"
+            }
+          },
+          {
+            "@type": "EducationalOccupationalCredential",
+            "@id": "https://tuguidragos.com/#cred-variational",
+            "name": "Variational Algorithm Design",
+            "credentialCategory": "badge",
+            "educationalLevel": "Advanced",
+            "identifier": "PWID-B0629500",
+            "dateCreated": "2026-06-13",
+            "url": "https://www.credly.com/badges/fbfbfd60-d63b-4288-97bb-7a1caefbe2c3",
+            "recognizedBy": {
+              "@type": "Organization",
+              "name": "IBM Quantum",
+              "url": "https://www.ibm.com/quantum"
+            }
+          },
+          {
+            "@type": "EducationalOccupationalCredential",
+            "@id": "https://tuguidragos.com/#cred-qml",
+            "name": "Quantum Machine Learning",
+            "credentialCategory": "badge",
+            "educationalLevel": "Intermediate",
+            "identifier": "PWID-B0959200",
+            "dateCreated": "2026-06-21",
+            "url": "https://www.credly.com/badges/60c08414-615e-4a5c-b8aa-357c90fb5ba6",
+            "recognizedBy": {
+              "@type": "Organization",
+              "name": "IBM Quantum",
+              "url": "https://www.ibm.com/quantum"
+            }
+          },
+          {
+            "@type": "EducationalOccupationalCredential",
+            "@id": "https://tuguidragos.com/#cred-general-formulation",
+            "name": "General Formulation of Quantum Information",
+            "credentialCategory": "badge",
+            "educationalLevel": "Advanced",
+            "identifier": "PWID-B1041300",
+            "dateCreated": "2026-06-23",
+            "url": "https://www.credly.com/badges/70862ebb-16e4-4a4b-b1d3-abfb7102727b",
+            "recognizedBy": {
+              "@type": "Organization",
+              "name": "IBM Quantum",
+              "url": "https://www.ibm.com/quantum"
+            }
+          },
+          {
+            "@type": "EducationalOccupationalCredential",
+            "@id": "https://tuguidragos.com/#cred-qgss-2026",
+            "name": "Qiskit Global Summer School 2026 - Quantum Excellence",
+            "credentialCategory": "badge",
+            "educationalLevel": "Advanced",
+            "identifier": "PWID-B1078300",
+            "dateCreated": "2026-08-21",
+            "url": "https://www.credly.com/badges/a1449ad9-7e69-46f8-b7f4-b5b9d0f3da42",
+            "recognizedBy": {
+              "@type": "Organization",
+              "name": "IBM Quantum",
+              "url": "https://www.ibm.com/quantum"
+            }
+          },
+          {
+            "@type": "EducationalOccupationalCredential",
+            "@id": "https://tuguidragos.com/#cred-ai-engineering",
+            "name": "IBM AI Engineering Professional Certificate (V3)",
+            "credentialCategory": "certificate",
+            "educationalLevel": "Advanced",
+            "identifier": "PWID-B0971300",
+            "dateCreated": "2026-07-04",
+            "url": "https://www.credly.com/badges/9823158b-c0a7-4e64-996c-95e2a05a011d",
+            "recognizedBy": {
+              "@type": "Organization",
+              "name": "IBM",
+              "url": "https://www.ibm.com"
+            },
+            "description": "Issued by Coursera and authorized by IBM."
+          }
+        ],
+        "sameAs": [
+          "https://www.linkedin.com/in/tuguidragos/",
+          "https://github.com/TuguiDragos",
+          "https://x.com/TuguiDragos",
+          "https://www.facebook.com/TuguiDragos/",
+          "https://www.instagram.com/tuguidragos/",
+          "https://n8n.io/creators/tuguidragos/",
+          "https://www.credly.com/users/tuguidragos",
+          "https://tuguidragos.gumroad.com",
+          "https://bsky.app/profile/tuguidragos.com",
+          "https://mastodon.social/@tuguidragos",
+          "https://www.threads.com/@tuguidragos",
+          "https://www.tiktok.com/@tuguidragos",
+          "https://www.youtube.com/@TuguiDragos"
+        ],
+        "identifier": [
+          {
+            "@type": "PropertyValue",
+            "propertyID": "Apple Developer Team ID",
+            "value": "6R6J264YA2"
+          },
+          {
+            "@type": "PropertyValue",
+            "propertyID": "WhatsApp username",
+            "value": "TuguiDragos"
+          }
+        ]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://petunia.tuguidragos.com/#app",
+        "name": "Petunia",
+        "url": "https://petunia.tuguidragos.com/",
+        "sameAs": [
+          "https://github.com/TuguiDragos/Petunia"
+        ],
+        "description": "An unofficial, free and open source YouTube Music app for macOS, with lyrics and video. Its window takes the colors of whatever is playing.",
+        "disambiguatingDescription": "An unofficial project, not affiliated with Google or YouTube.",
+        "applicationCategory": "MultimediaApplication",
+        "applicationSubCategory": "Music player",
+        "operatingSystem": "macOS 26 or later",
+        "processorRequirements": "Apple silicon",
+        "softwareRequirements": "macOS Tahoe 26 or later, a Mac with Apple silicon, and a connection to YouTube Music, which plays the music",
+        "downloadUrl": "https://github.com/TuguiDragos/Petunia/releases/latest",
+        "releaseNotes": "https://github.com/TuguiDragos/Petunia/releases",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "license": "https://spdx.org/licenses/GPL-3.0-only.html",
+        "author": {
+          "@id": "https://tuguidragos.com/#person"
+        },
+        "inLanguage": "en",
+        "image": "https://petunia.tuguidragos.com/icon-512.png",
+        "screenshot": [
+          "https://petunia.tuguidragos.com/images/petunia-discover-1280.webp",
+          "https://petunia.tuguidragos.com/images/petunia-video-up-next-1280.webp",
+          "https://petunia.tuguidragos.com/images/petunia-lyrics-1280.webp",
+          "https://petunia.tuguidragos.com/images/petunia-up-next-1280.webp",
+          "https://petunia.tuguidragos.com/images/petunia-video-1280.webp",
+          "https://petunia.tuguidragos.com/images/petunia-liked-music-1280.webp",
+          "https://petunia.tuguidragos.com/images/petunia-library-1280.webp",
+          "https://petunia.tuguidragos.com/images/petunia-playlist-1280.webp",
+          "https://petunia.tuguidragos.com/images/petunia-artists-1280.webp",
+          "https://petunia.tuguidragos.com/images/petunia-profile-1280.webp"
+        ],
+        "featureList": [
+          "Plays YouTube Music in a Mac app, with or without an account",
+          "Takes the colors of the cover or the video that is playing",
+          "Synced lyrics that light up as they are sung",
+          "Video in up to 4K, when the video has it",
+          "Recommendations, Up Next, Liked Music, the library, playlists and artists on screens of their own",
+          "Control from the menu bar, with the media keys and from Now Playing",
+          "No analytics"
+        ]
+      },
+      {
+        "@type": "SoftwareSourceCode",
+        "@id": "https://petunia.tuguidragos.com/#source",
+        "name": "Petunia",
+        "codeRepository": "https://github.com/TuguiDragos/Petunia",
+        "programmingLanguage": "Swift",
+        "runtimePlatform": "macOS",
+        "license": "https://spdx.org/licenses/GPL-3.0-only.html",
+        "author": {
+          "@id": "https://tuguidragos.com/#person"
+        },
+        "maintainer": {
+          "@id": "https://tuguidragos.com/#person"
+        },
+        "targetProduct": {
+          "@id": "https://petunia.tuguidragos.com/#app"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://petunia.tuguidragos.com/#questions",
+        "url": "https://petunia.tuguidragos.com/#questions",
+        "inLanguage": "en",
+        "isPartOf": {
+          "@id": "https://petunia.tuguidragos.com/#webpage"
+        },
+        "about": {
+          "@id": "https://petunia.tuguidragos.com/#app"
+        },
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is Petunia?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Petunia is a free, unofficial YouTube Music app for Mac, made by Țugui Dragoș. In short, it is an interface over YouTube Music: WebKit, the engine that Safari uses, opens the YouTube Music page out of sight and plays your music, and Petunia draws its own screens on top. It does not hide ads and does not bypass them, and it is not affiliated with Google or YouTube."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is there a YouTube Music app for Mac?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Not an official one. On a computer, Google offers YouTube Music as a website, which Chrome can install as a web app. Petunia is an unofficial app: you control it from the menu bar, with the media keys and from Now Playing, and the music keeps playing after you close the window."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is Petunia safe?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "I sign every release, and Apple scans it for malicious software before it gets to you. You sign in on the real Google page, and Petunia never reads or keeps your password. The source code is public."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Do I need a YouTube Premium subscription?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No, Petunia works without one. You will hear and see ads, just as you do on YouTube Music, and YouTube gives only the version you picked, the song or the video. You can also listen without an account."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why does Petunia need macOS 26 or later?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Petunia uses parts of macOS that Apple added only in version 26: the web engine for SwiftUI apps, which plays your music, and the glass that the buttons are made of."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Could Petunia stop working one day?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Something could stop working for a while. YouTube Music has no official way for other apps to connect to it, so when its page changes, I may have to fix something here."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do I remove Petunia?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Sign out first, so your account goes too, then move Petunia to the Trash. Its settings stay on your Mac. With Homebrew, brew uninstall --cask --zap petunia removes everything."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="#top">
+        <svg class="flower" viewBox="-50 -50 100 100" aria-hidden="true">
+          <defs>
+            <path id="flower-edge" d="M0 -50C3.56 -50 7.12 -49.39 10.45 -48.18C13.2 -47.19 15.79 -45.8 18.08 -44.04C19.56 -42.91 20.91 -41.62 22.1 -40.19C22.76 -39.4 23.37 -38.57 23.96 -37.75C24.31 -37.26 24.66 -36.77 25.04 -36.35C25.29 -36.07 25.56 -35.81 25.86 -35.6C26.16 -35.38 26.49 -35.2 26.83 -35.05C27.35 -34.81 27.92 -34.63 28.5 -34.45C29.46 -34.14 30.44 -33.82 31.4 -33.44C33.12 -32.74 34.76 -31.86 36.3 -30.8C38.68 -29.17 40.8 -27.13 42.59 -24.83C44.77 -22.03 46.45 -18.84 47.55 -15.45C48.65 -12.06 49.17 -8.49 49.05 -4.95C48.96 -2.03 48.44 .86 47.47 3.59C46.85 5.34 46.04 7.02 45.05 8.59C44.51 9.47 43.9 10.3 43.3 11.12C42.94 11.61 42.59 12.09 42.31 12.58C42.12 12.91 41.96 13.25 41.85 13.6C41.73 13.95 41.66 14.31 41.62 14.69C41.56 15.26 41.57 15.85 41.57 16.46C41.57 17.47 41.57 18.5 41.5 19.53C41.37 21.38 41.04 23.22 40.51 25C39.69 27.78 38.41 30.42 36.78 32.84C34.79 35.77 32.27 38.36 29.39 40.45C26.51 42.54 23.27 44.14 19.86 45.12C17.06 45.94 14.15 46.33 11.26 46.26C9.4 46.21 7.55 45.96 5.75 45.5C4.75 45.25 3.77 44.94 2.81 44.62C2.23 44.43 1.67 44.24 1.11 44.13C.74 44.05 .37 44 0 44C-.37 44 -.74 44.05 -1.11 44.13C-1.67 44.24 -2.23 44.43 -2.81 44.62C-3.77 44.94 -4.75 45.25 -5.75 45.5C-7.55 45.96 -9.4 46.21 -11.26 46.26C-14.15 46.33 -17.06 45.94 -19.86 45.12C-23.27 44.14 -26.51 42.54 -29.39 40.45C-32.27 38.36 -34.79 35.77 -36.78 32.84C-38.41 30.42 -39.69 27.78 -40.51 25C-41.04 23.22 -41.37 21.38 -41.5 19.53C-41.57 18.5 -41.57 17.47 -41.57 16.46C-41.57 15.85 -41.56 15.26 -41.62 14.69C-41.66 14.31 -41.73 13.95 -41.85 13.6C-41.96 13.25 -42.12 12.91 -42.31 12.58C-42.59 12.09 -42.94 11.61 -43.3 11.12C-43.9 10.3 -44.51 9.47 -45.05 8.59C-46.04 7.02 -46.85 5.34 -47.47 3.59C-48.44 .86 -48.96 -2.03 -49.05 -4.95C-49.17 -8.49 -48.65 -12.06 -47.55 -15.45C-46.45 -18.84 -44.77 -22.03 -42.59 -24.83C-40.8 -27.13 -38.68 -29.17 -36.3 -30.8C-34.76 -31.86 -33.12 -32.74 -31.4 -33.44C-30.44 -33.82 -29.46 -34.14 -28.5 -34.45C-27.92 -34.63 -27.35 -34.81 -26.83 -35.05C-26.49 -35.2 -26.16 -35.38 -25.86 -35.6C-25.56 -35.81 -25.29 -36.07 -25.04 -36.35C-24.66 -36.77 -24.31 -37.26 -23.96 -37.75C-23.37 -38.57 -22.76 -39.4 -22.1 -40.19C-20.91 -41.62 -19.56 -42.91 -18.08 -44.04C-15.79 -45.8 -13.2 -47.19 -10.45 -48.18C-7.12 -49.39 -3.56 -50 -0 -50Z"/>
+            <path id="flower-petal" d="M-.36 -15C-.45 -18.79 -.77 -22.58 -1.35 -26.34C-1.93 -30.11 -2.79 -33.86 -4.03 -37.54C-5.3 -41.34 -6.96 -45.06 -9.1 -48.64C-6.17 -49.54 -3.08 -50 0 -50C3.08 -50 6.17 -49.54 9.1 -48.64C6.96 -45.06 5.3 -41.34 4.03 -37.54C2.79 -33.86 1.93 -30.11 1.35 -26.34C.77 -22.58 .45 -18.79 .36 -15Z"/>
+            <radialGradient id="flower-vinyl" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="50"><stop offset="0.05" stop-color="#121115"/><stop offset="0.34" stop-color="#2f2d34"/><stop offset="0.72" stop-color="#56535e"/><stop offset="1" stop-color="#7e7b87"/></radialGradient>
+            <linearGradient id="flower-label" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe4ac"/><stop offset="1" stop-color="#db9d42"/></linearGradient>
+          </defs>
+          <g class="flower-petals">
+            <use href="#flower-edge" fill="#eac682"/>
+            <g transform="scale(0.976)">
+              <use href="#flower-edge" fill="url(#flower-vinyl)"/>
+              <g fill="#fff5e2" fill-opacity="0.9">
+                <use href="#flower-petal"/><use href="#flower-petal" transform="rotate(72)"/><use href="#flower-petal" transform="rotate(144)"/><use href="#flower-petal" transform="rotate(216)"/><use href="#flower-petal" transform="rotate(288)"/>
+              </g>
+            </g>
+          </g>
+          <g fill="none" stroke="#000" stroke-opacity="0.3" stroke-width="0.6"><circle r="24.3"/><circle r="32"/><circle r="39.6"/></g>
+          <path fill="url(#flower-label)" fill-rule="evenodd" d="M0-16.67a16.67 16.67 0 1 1 0 33.34a16.67 16.67 0 1 1 0-33.34zM0-3.9a3.9 3.9 0 1 0 0 7.8a3.9 3.9 0 1 0 0-7.8z"/>
+          <circle r="12.25" fill="none" stroke="#4a2d06" stroke-opacity="0.34" stroke-width="0.45"/>
+        </svg>
+        <span class="brand-text"><span class="brand-name">Petunia</span> <span class="brand-version" data-build>1.0.1 (262412)</span></span><span class="visually-hidden">, back to the top</span>
+      </a>
+      <nav aria-label="Sections">
+        <ul class="nav-links">
+          <li><a href="#tour">Tour</a></li>
+          <li><a href="#speed">Speed</a></li>
+          <li><a href="#privacy">Privacy</a></li>
+          <li><a href="#questions">Questions</a></li>
+          <li><a href="#download">Download</a></li>
+        </ul>
+      </nav>
+      <div class="nav-actions">
+        <a class="pill pill-ghost" href="https://buymeacoffee.com/tuguidragos" target="_blank" rel="noopener" aria-label="Buy Me a Coffee"><svg class="cup" viewBox="0 0 221 320" aria-hidden="true"><path fill="currentColor" d="m118 148c-11 5-24 10-41 10-7 0-14-1-21-3l12 120c0 6 2 10 6 14 4 3 9 5 14 5 0 0 16 1 22 1 6 0 23-1 23-1 6 0 10-2 14-5 4-4 6-8 6-14l13-132c-6-2-11-3-18-3-11 0-20 3-30 8z"/><path d="m220 86l-2-9c-1-8-5-16-13-19-3-1-6-1-8-3-2-2-2-5-3-8-1-5-1-10-2-15-1-4-2-9-4-13-2-5-8-8-13-10-3-1-5-2-8-3-14-3-28-5-41-5-17-1-33-1-50 0-12 1-25 3-36 7-4 2-9 3-12 7-4 4-5 10-2 15 2 4 5 6 9 8 5 2 10 3 15 5 14 3 29 4 44 5 16 0 32 0 48-2 4 0 8-1 12-2 5 0 8-6 7-11-2-5-7-7-12-6 0 0-1 0-2 0-2 1-4 1-5 1-4 0-8 1-11 1-8 0-16 1-24 1-8 0-15-1-23-1-4 0-7-1-11-1-1 0-3 0-5 0l-1-1h-2c-3 0-7-1-10-2 0 0 0 0-1 0 0 0 0-1 0-1 0 0 0-1 0-1 1 0 1 0 1-1 3 0 6-1 9-1 1 0 2 0 3 0 1-1 3-1 5-1 15-2 30-2 45-2 8 1 15 1 23 2 1 0 3 0 4 0 1 0 2 0 2 0l1 1c4 0 8 1 11 2 5 1 12 1 14 7 1 2 1 4 2 6v2c2 6 3 12 4 17 0 1 0 1 0 2 0 0 0 0 0 1-1 0-1 0-1 1-1 0-1 0-2 0h-1c-2 1-5 1-7 1-5 1-10 1-14 2-10 0-19 1-28 1-5 0-10 0-14 0-19 0-38-1-57-3-2 0-4-1-6-1 2 0-1 0-2 0-1 0-2 0-4-1-4 0-8-1-13-2-5-1-10 0-15 2-3 3-7 6-9 10-2 4-2 9-3 13-1 5-2 9-2 14 1 10 8 18 18 20 10 2 19 3 29 4 38 5 76 6 113 2 3 0 7 0 10-1 1 0 2 0 2 1 1 0 2 0 3 1 1 1 1 2 1 2 1 1 1 2 1 3l-1 10c-2 18-4 37-6 56-2 20-4 39-6 59-1 6-1 11-2 17 0 5 0 11-1 16-2 9-8 14-16 16-8 2-16 2-24 2-8 1-17 0-26 0-9 0-21-1-28-8-6-6-7-15-8-23-1-11-2-22-3-33l-7-61-4-39c0-1 0-2 0-2 0-5-4-9-9-9-4 0-9 4-9 9l3 29 6 60c2 17 4 34 6 52 0 3 0 6 1 9 2 18 15 28 32 31 10 1 20 2 30 2 13 0 26 1 39-2 19-3 33-16 35-35 0-6 1-11 2-17 2-19 3-37 5-56l7-61 2-27c1-2 1-3 2-4 1-1 2-2 4-2 5-1 10-3 14-7 6-6 7-15 5-23zm-202 6c0-1 0 0 0 1 0-1 0-1 0-1zm1 4zm0 0c0 1 0 1 0 0zm1 1zm180-1c-2 2-4 3-7 3-33 5-65 7-98 6-23-1-46-3-69-7-2 0-5 0-6-2-3-3-2-9-1-13 1-4 2-8 6-9 6-1 14 2 20 3 8 1 16 2 23 3 34 3 67 2 100-2 6-1 12-2 18-3 5-1 11-3 14 3 3 4 3 9 3 13-1 2-1 4-3 5z"/></svg><span class="label"><span class="label-more">Buy Me a </span>Coffee</span></a>
+        <a class="pill" href="https://github.com/TuguiDragos/Petunia" target="_blank" rel="noopener" aria-label="GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg><span class="label">GitHub</span><span class="pill-stars" data-stars hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg><span></span></span></a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="wrap">
+        <div class="hero-head">
+          <span class="hero-icon"><img src="/images/petunia-icon-256.webp" width="104" height="104" fetchpriority="high" alt="The Petunia icon: a record with the petals of a petunia"></span>
+          <h1>A YouTube Music app <span class="together">for your&nbsp;Mac.</span></h1>
+          <p class="tagline"><span class="gradient">In the colors of whatever is&nbsp;playing.</span></p>
+          <p class="lede">Unofficial, free and open&nbsp;source.</p>
+          <p class="actions">
+            <a class="pill pill-large" href="https://github.com/TuguiDragos/Petunia/releases/latest" data-download>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>
+              <span class="pill-lines">
+                <span>Download for Mac</span>
+                <span class="pill-note" data-release><span>Version&nbsp;1.0.1</span><i> </i><span>6.1&nbsp;MB</span></span>
+              </span>
+            </a>
+          </p>
+          <p class="requirements"><span>macOS&nbsp;Tahoe&nbsp;26&nbsp;or&nbsp;later</span><i> </i><span>Apple&nbsp;silicon</span><i> </i><span>Notarized&nbsp;by&nbsp;Apple</span></p>
+          <div class="brew">
+            <code>brew install --cask <span class="together">tuguidragos/tap/petunia</span></code>
+            <button class="copy" type="button" data-copy="brew install --cask tuguidragos/tap/petunia">Copy</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tour" id="tour" aria-labelledby="tour-title">
+      <h2 class="visually-hidden" id="tour-title">Petunia, screen by screen</h2>
+      <div class="book" role="group" aria-roledescription="carousel" aria-labelledby="tour-title">
+        <div class="book-stage">
+          <div class="book-page shown" data-cover="discover">
+            <picture>
+              <source type="image/avif" srcset="/images/petunia-discover-640.avif 640w, /images/petunia-discover-960.avif 960w, /images/petunia-discover-1280.avif 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw">
+              <img src="/images/petunia-discover-1280.webp" srcset="/images/petunia-discover-640.webp 640w, /images/petunia-discover-960.webp 960w, /images/petunia-discover-1280.webp 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw"
+                width="1280" height="834" loading="lazy" decoding="async" draggable="false"
+                alt="The Petunia window on a Mac: Discover, with album covers fanned out like cards">
+            </picture>
+          </div>
+          <div class="book-page" data-cover="video-up-next" aria-hidden="true">
+            <picture>
+              <source type="image/avif" srcset="/images/petunia-video-up-next-640.avif 640w, /images/petunia-video-up-next-960.avif 960w, /images/petunia-video-up-next-1280.avif 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw">
+              <img src="/images/petunia-video-up-next-1280.webp" srcset="/images/petunia-video-up-next-640.webp 640w, /images/petunia-video-up-next-960.webp 960w, /images/petunia-video-up-next-1280.webp 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw"
+                width="1280" height="834" loading="lazy" decoding="async" draggable="false"
+                alt="A music video with Up Next, the list of songs, open beside it">
+            </picture>
+          </div>
+          <div class="book-page" data-cover="lyrics" aria-hidden="true">
+            <picture>
+              <source type="image/avif" srcset="/images/petunia-lyrics-640.avif 640w, /images/petunia-lyrics-960.avif 960w, /images/petunia-lyrics-1280.avif 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw">
+              <img src="/images/petunia-lyrics-1280.webp" srcset="/images/petunia-lyrics-640.webp 640w, /images/petunia-lyrics-960.webp 960w, /images/petunia-lyrics-1280.webp 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw"
+                width="1280" height="834" loading="lazy" decoding="async" draggable="false"
+                alt="Lyrics beside the cover, with the line that is being sung lit up word by word">
+            </picture>
+          </div>
+          <div class="book-page" data-cover="up-next" aria-hidden="true">
+            <picture>
+              <source type="image/avif" srcset="/images/petunia-up-next-640.avif 640w, /images/petunia-up-next-960.avif 960w, /images/petunia-up-next-1280.avif 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw">
+              <img src="/images/petunia-up-next-1280.webp" srcset="/images/petunia-up-next-640.webp 640w, /images/petunia-up-next-960.webp 960w, /images/petunia-up-next-1280.webp 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw"
+                width="1280" height="834" loading="lazy" decoding="async" draggable="false"
+                alt="Petunia playing a song. The cover is on the left of a window that has turned dark red, and Up Next, the list of songs, is open on the right">
+            </picture>
+          </div>
+          <div class="book-page" data-cover="video" aria-hidden="true">
+            <picture>
+              <source type="image/avif" srcset="/images/petunia-video-640.avif 640w, /images/petunia-video-960.avif 960w, /images/petunia-video-1280.avif 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw">
+              <img src="/images/petunia-video-1280.webp" srcset="/images/petunia-video-640.webp 640w, /images/petunia-video-960.webp 960w, /images/petunia-video-1280.webp 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw"
+                width="1280" height="834" loading="lazy" decoding="async" draggable="false"
+                alt="The video of a song in the middle of the window, with its gold and brown spreading softly around it and the player below">
+            </picture>
+          </div>
+          <div class="book-page" data-cover="liked-music" aria-hidden="true">
+            <picture>
+              <source type="image/avif" srcset="/images/petunia-liked-music-640.avif 640w, /images/petunia-liked-music-960.avif 960w, /images/petunia-liked-music-1280.avif 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw">
+              <img src="/images/petunia-liked-music-1280.webp" srcset="/images/petunia-liked-music-640.webp 640w, /images/petunia-liked-music-960.webp 960w, /images/petunia-liked-music-1280.webp 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw"
+                width="1280" height="834" loading="lazy" decoding="async" draggable="false"
+                alt="Liked Music, a list of 7,616 songs, with moods and genres to choose from above the songs">
+            </picture>
+          </div>
+          <div class="book-page" data-cover="library" aria-hidden="true">
+            <picture>
+              <source type="image/avif" srcset="/images/petunia-library-640.avif 640w, /images/petunia-library-960.avif 960w, /images/petunia-library-1280.avif 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw">
+              <img src="/images/petunia-library-1280.webp" srcset="/images/petunia-library-640.webp 640w, /images/petunia-library-960.webp 960w, /images/petunia-library-1280.webp 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw"
+                width="1280" height="834" loading="lazy" decoding="async" draggable="false"
+                alt="The library, with playlists, albums and artists shown by their pictures">
+            </picture>
+          </div>
+          <div class="book-page" data-cover="playlist" aria-hidden="true">
+            <picture>
+              <source type="image/avif" srcset="/images/petunia-playlist-640.avif 640w, /images/petunia-playlist-960.avif 960w, /images/petunia-playlist-1280.avif 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw">
+              <img src="/images/petunia-playlist-1280.webp" srcset="/images/petunia-playlist-640.webp 640w, /images/petunia-playlist-960.webp 960w, /images/petunia-playlist-1280.webp 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw"
+                width="1280" height="834" loading="lazy" decoding="async" draggable="false"
+                alt="The page of a playlist, with its cover, its length and its songs">
+            </picture>
+          </div>
+          <div class="book-page" data-cover="artists" aria-hidden="true">
+            <picture>
+              <source type="image/avif" srcset="/images/petunia-artists-640.avif 640w, /images/petunia-artists-960.avif 960w, /images/petunia-artists-1280.avif 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw">
+              <img src="/images/petunia-artists-1280.webp" srcset="/images/petunia-artists-640.webp 640w, /images/petunia-artists-960.webp 960w, /images/petunia-artists-1280.webp 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw"
+                width="1280" height="834" loading="lazy" decoding="async" draggable="false"
+                alt="The artists from your songs, in round pictures, with how many songs you have of each">
+            </picture>
+          </div>
+          <div class="book-page" data-cover="profile" aria-hidden="true">
+            <picture>
+              <source type="image/avif" srcset="/images/petunia-profile-640.avif 640w, /images/petunia-profile-960.avif 960w, /images/petunia-profile-1280.avif 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw">
+              <img src="/images/petunia-profile-1280.webp" srcset="/images/petunia-profile-640.webp 640w, /images/petunia-profile-960.webp 960w, /images/petunia-profile-1280.webp 1280w" sizes="(min-width: 889px) 640px, (min-width: 641px) 72vw, 78vw"
+                width="1280" height="834" loading="lazy" decoding="async" draggable="false"
+                alt="A profile, with a mix made for it and the songs on repeat">
+            </picture>
+          </div>
+        </div>
+        <div class="book-words">
+          <button class="book-turn" type="button" data-turn="-1" aria-label="Previous picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <button class="book-turn" type="button" data-turn="1" aria-label="Next picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+          <div class="book-caption shown">
+            <h3>Discover</h3>
+            <p>Go through your recommendations like a deck of&nbsp;cards.</p>
+          </div>
+          <div class="book-caption">
+            <h3>Video with Up Next</h3>
+            <p>Keep the list of songs open beside the&nbsp;video.</p>
+          </div>
+          <div class="book-caption">
+            <h3>Synced lyrics</h3>
+            <p>The words light up as they are sung. Click a line to jump to&nbsp;it.</p>
+          </div>
+          <div class="book-caption">
+            <h3>Up Next</h3>
+            <p>See what comes next, and click any song to play it&nbsp;now.</p>
+          </div>
+          <div class="book-caption">
+            <h3>Video</h3>
+            <p>Watch the video while its colors spread softly around it, in up to&nbsp;4K.</p>
+          </div>
+          <div class="book-caption">
+            <h3>Liked Music</h3>
+            <p>Even a long list opens in about a&nbsp;second.</p>
+          </div>
+          <div class="book-caption">
+            <h3>Library</h3>
+            <p>Everything you saved, in the order you&nbsp;choose.</p>
+          </div>
+          <div class="book-caption">
+            <h3>Playlists</h3>
+            <p>Each has a page of its own, and you can make new&nbsp;ones.</p>
+          </div>
+          <div class="book-caption">
+            <h3>Artists</h3>
+            <p>The ones from your songs, and the ones you subscribed&nbsp;to.</p>
+          </div>
+          <div class="book-caption">
+            <h3>Your profile</h3>
+            <p>Your own mix, and the songs you have on&nbsp;repeat.</p>
+          </div>
+        </div>
+        <p class="visually-hidden" role="status"></p>
+      </div>
+    </section>
+
+    <section class="section" id="speed" aria-labelledby="speed-title">
+      <div class="wrap">
+        <div class="feature-head center">
+          <p class="eyebrow">Speed and memory</p>
+          <h2 class="headline" id="speed-title">Faster than the&nbsp;browser.</h2>
+        </div>
+        <div class="measures">
+          <div class="measure">
+            <h3>Speed</h3>
+            <p>Seconds from the click until the songs are on the&nbsp;screen.</p>
+            <table class="pairs" role="table" aria-label="Speed">
+              <thead>
+                <tr class="pairs-key" role="row">
+                  <th class="visually-hidden" role="columnheader" scope="col">What was measured</th>
+                  <th class="key" role="columnheader" scope="col">YouTube Music browser tab</th>
+                  <th class="key is-petunia" role="columnheader" scope="col">Petunia</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="pair" role="row">
+                  <th class="pair-what" role="rowheader" scope="row">Liked Music, a long list</th>
+                  <td class="bar" role="cell" style="--part: 1">4.5 s</td>
+                  <td class="bar is-petunia" role="cell" style="--part: 0.2444">1.1 s</td>
+                </tr>
+                <tr class="pair" role="row">
+                  <th class="pair-what" role="rowheader" scope="row">An album or a short playlist</th>
+                  <td class="bar" role="cell" style="--part: 0.1333">0.6 s</td>
+                  <td class="bar is-petunia" role="cell" style="--part: 0.0667">0.3 s</td>
+                </tr>
+                <tr class="pair" role="row">
+                  <th class="pair-what" role="rowheader" scope="row">The library</th>
+                  <td class="bar" role="cell" style="--part: 0.1556">0.7 s</td>
+                  <td class="bar is-petunia" role="cell" style="--part: 0.1333">0.6 s</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="measure">
+            <h3>Memory</h3>
+            <p>The same song, in a browser tab and in&nbsp;Petunia.</p>
+            <table class="pairs" role="table" aria-label="Memory and processor">
+              <thead>
+                <tr class="pairs-key" role="row">
+                  <th class="visually-hidden" role="columnheader" scope="col">What was measured</th>
+                  <th class="key" role="columnheader" scope="col">YouTube Music browser tab</th>
+                  <th class="key is-petunia" role="columnheader" scope="col">Petunia</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="pair" role="row">
+                  <th class="pair-what" role="rowheader" scope="row">Memory in use</th>
+                  <td class="bar" role="cell" style="--part: 0.7133">505 MB</td>
+                  <td class="bar is-petunia" role="cell" style="--part: 1; --page: 0.7133">708 MB</td>
+                </tr>
+                <tr class="pair" role="row">
+                  <th class="pair-what" role="rowheader" scope="row">Processor, out of one core</th>
+                  <td class="bar" role="cell" style="--part: 0.08">8%</td>
+                  <td class="bar is-petunia" role="cell" style="--part: 0.11; --page: 0.7273">11%</td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="measure-end"><strong>The difference is small.</strong> Petunia uses as much as a YouTube Music browser&nbsp;tab, plus around 200&nbsp;MB for the app&nbsp;itself. After hours of video it was at&nbsp;1.1&nbsp;GB.</p>
+          </div>
+        </div>
+        <p class="times-note">Measured on a MacBook Air with an M3 chip, in December 2026, against the page alone, in the engine that Safari uses. The times depend on your connection.</p>
+      </div>
+    </section>
+
+    <section class="section" id="privacy" aria-labelledby="privacy-title">
+      <div class="wrap">
+        <div class="feature-head center">
+          <p class="eyebrow">Privacy</p>
+          <h2 class="headline" id="privacy-title">Your account stays<br>on your&nbsp;Mac.</h2>
+          <p class="lede">You sign in on the real Google page, and only your Mac remembers it. Petunia never reads or keeps your password, and has no&nbsp;analytics.</p>
+          <p class="link-line"><a class="pill pill-ghost more" href="https://github.com/TuguiDragos/Petunia#your-account-and-your-privacy" target="_blank" rel="noopener">Read about your privacy</a></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="questions" aria-labelledby="questions-title">
+      <div class="wrap">
+        <h2 class="headline center" id="questions-title">Questions.</h2>
+        <div class="faq">
+          <details>
+            <summary>What is Petunia?</summary>
+            <p>Petunia is a free, unofficial YouTube Music app for Mac, made by Țugui Dragoș. In short, it is an interface over YouTube Music: WebKit, the engine that Safari uses, opens the YouTube Music page out of sight and plays your music, and Petunia draws its own screens on top. It does not hide ads and does not bypass them, and it is not affiliated with Google or&nbsp;YouTube.</p>
+          </details>
+          <details>
+            <summary>Is there a YouTube Music app for Mac?</summary>
+            <p>Not an official one. On a computer, Google offers YouTube Music as a website, which Chrome can install as a web app. Petunia is an unofficial app: you control it from the menu bar, with the media keys and from Now Playing, and the music keeps playing after you close the&nbsp;window.</p>
+          </details>
+          <details>
+            <summary>Is Petunia safe?</summary>
+            <p>I sign every release, and Apple scans it for malicious software before it gets to you. You sign in on the real Google page, and Petunia never reads or keeps your password. The source code is&nbsp;public.</p>
+          </details>
+          <details>
+            <summary>Do I need a YouTube Premium subscription?</summary>
+            <p>No, Petunia works without one. You will hear and see ads, just as you do on YouTube Music, and YouTube gives only the version you picked, the song or the video. You can also listen without an&nbsp;account.</p>
+          </details>
+          <details>
+            <summary>Why does Petunia need macOS 26 or later?</summary>
+            <p>Petunia uses parts of macOS that Apple added only in version 26: the web engine for SwiftUI apps, which plays your music, and the glass that the buttons are made&nbsp;of.</p>
+          </details>
+          <details>
+            <summary>Could Petunia stop working one day?</summary>
+            <p>Something could stop working for a while. YouTube Music has no official way for other apps to connect to it, so when its page changes, I may have to fix something&nbsp;here.</p>
+          </details>
+          <details>
+            <summary>How do I remove Petunia?</summary>
+            <p>Sign out first, so your account goes too, then move Petunia to the Trash. Its settings stay on your Mac. With Homebrew, <code>brew uninstall --cask --zap petunia</code> removes&nbsp;everything.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="download" id="download" aria-labelledby="download-title">
+      <div class="wrap center">
+        <span class="hero-icon"><img src="/images/petunia-icon-256.webp" width="128" height="128" loading="lazy" decoding="async" alt="" aria-hidden="true"></span>
+        <h2 class="headline" id="download-title">Get Petunia.</h2>
+        <p class="actions">
+          <a class="pill pill-large" href="https://github.com/TuguiDragos/Petunia/releases/latest" data-download>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>
+              <span class="pill-lines">
+                <span>Download for Mac</span>
+                <span class="pill-note" data-release><span>Version&nbsp;1.0.1</span><i> </i><span>6.1&nbsp;MB</span></span>
+              </span>
+            </a>
+        </p>
+        <p class="requirements"><span>macOS&nbsp;Tahoe&nbsp;26&nbsp;or&nbsp;later</span><i> </i><span>Apple&nbsp;silicon</span></p>
+        <div class="notice">
+          <span class="notice-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5v7"/><circle cx="12" cy="17.2" r="1" fill="currentColor" stroke="none"/></svg></span>
+          <p><strong>Petunia does not bypass ads and does not hide&nbsp;them.</strong> They play in full, just as they do on YouTube Music, so I recommend a YouTube Premium&nbsp;subscription.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <nav aria-label="More about Petunia">
+        <ul>
+          <li><a href="https://github.com/TuguiDragos/Petunia" target="_blank" rel="noopener">Source code</a></li>
+          <li><a href="https://github.com/TuguiDragos/Petunia/releases" target="_blank" rel="noopener">Releases</a></li>
+          <li><a href="https://github.com/TuguiDragos/Petunia/issues/new?template=bug_report.yml" target="_blank" rel="noopener">Report an issue</a></li>
+          <li><a href="https://github.com/sponsors/TuguiDragos" target="_blank" rel="noopener">Sponsor</a></li>
+          <li><a href="https://buymeacoffee.com/tuguidragos" target="_blank" rel="noopener">Buy Me a Coffee</a></li>
+        </ul>
+      </nav>
+      <p class="maker">Made by <a href="https://tuguidragos.com/about/" target="_blank" rel="author noopener">Țugui Dragoș</a>, a self-taught automation and AI systems builder who also makes <a href="https://peel.tuguidragos.com/" target="_blank" rel="noopener">Peel</a>.</p>
+      <nav aria-label="Țugui Dragoș elsewhere">
+        <ul>
+          <li><a href="https://github.com/TuguiDragos" target="_blank" rel="me noopener" aria-label="Țugui Dragoș on GitHub">GitHub</a></li>
+          <li><a href="https://www.linkedin.com/in/tuguidragos/" target="_blank" rel="me noopener">LinkedIn</a></li>
+          <li><a href="https://www.credly.com/users/tuguidragos/badges" target="_blank" rel="me noopener">Credly</a></li>
+          <li><a href="https://x.com/TuguiDragos" target="_blank" rel="me noopener">X</a></li>
+          <li><a href="https://bsky.app/profile/tuguidragos.com" target="_blank" rel="me noopener">Bluesky</a></li>
+          <li><a href="https://mastodon.social/@tuguidragos" target="_blank" rel="me noopener">Mastodon</a></li>
+          <li><a href="https://www.threads.com/@tuguidragos" target="_blank" rel="me noopener">Threads</a></li>
+          <li><a href="https://www.instagram.com/tuguidragos/" target="_blank" rel="me noopener">Instagram</a></li>
+          <li><a href="https://www.youtube.com/@TuguiDragos" target="_blank" rel="me noopener">YouTube</a></li>
+        </ul>
+      </nav>
+      <p>Petunia is an unofficial project and is not affiliated with Google or YouTube. YouTube and YouTube Music are trademarks of Google LLC, Mac and macOS of Apple Inc. The songs, covers and videos in the pictures belong to their&nbsp;owners.</p>
+      <p>© 2026 Țugui Dragoș-Constantin. Free software under the <a href="https://github.com/TuguiDragos/Petunia/blob/main/LICENSE" target="_blank" rel="noopener">GNU GPL, version 3</a>, with no warranty. This page asks GitHub for the latest release and the stars, and keeps no&nbsp;analytics.</p>
+    </div>
+  </footer>
+  <!-- Not deferred, because Safari would run them before the styles are ready. -->
+  <script src="/backdrop.js"></script>
+  <script src="/flower.js"></script>
+  <script src="/main.js"></script>
+</body>
+</html>
