@@ -157,6 +157,12 @@ enum Bridge {
         document.addEventListener('emptied', empty, { once: true, capture: true });
         setTimeout(() => document.removeEventListener('emptied', empty, true), 1500);
       };
+      // In its first seconds, YouTube starts a clip again for another quality. It goes on from where it was.
+      const keep = (id, at) => {
+        const back = () => { if (song() === id && video()?.currentTime < at - 1) api().seekTo(at, true); };
+        document.addEventListener('loadedmetadata', back, { once: true, capture: true });
+        setTimeout(() => document.removeEventListener('loadedmetadata', back, true), 4000);   // later, the song may start again for another reason
+      };
       // The picture leaves when the new one moves.
       const leave = comes => {
         const since = performance.now(), wait = () => {
@@ -309,8 +315,8 @@ enum Bridge {
         const least = wanted === AUTO && LINES[now] <= LINES[best] ? levels.at(-1) : best;
         if (asked === least + best && (least !== best || now === best || performance.now() - askedAt < 4000)) return;   // sometimes it ignores one
         asked = least + best; askedAt = performance.now();
-        if (video().currentTime > 1) { moment(video()); linger(); }
-        a.setPlaybackQualityRange?.(least, best);
+        if (video().currentTime > 1) { keep(song(), moment(video())); linger(); }
+        api().setPlaybackQualityRange?.(least, best);
       };
       // A sheet with a hundred small frames of the clip.
       const board = id => {
