@@ -597,18 +597,25 @@ enum Bridge {
       // The list as the code of YouTube knows it. The songs that it adds after the list are opened like a link.
       const own = () => [$('ytmusic-app'), $('ytmusic-player-bar')].flatMap(e => [e, e?.polymerController, e?.inst]).find(e => e?.queue?.selectQueueItem)?.queue;
       const pick = r => own()?.getItems().includes(r.item) ? own().selectQueueItem(r.item) : go(r.data.navigationEndpoint);
-      // Another song has to play. Sometimes the page changes it and stays silent.
-      const insist = () => {
-        const since = performance.now(), was = song();
-        setTimeout(() => { if (video()?.paused && song() !== was && !isAd() && rested < since) commands.play(); }, 2500);
+      // With an account, the page brings back the song of last time and holds it. If you ask for another one too soon, it holds that one too, and all after it.
+      const release = () => { if (own()?.blockPlaybackAutostart) own().blockPlaybackAutostart = false; };
+      // A song you ask for has to play. Sometimes the page only loads it. `same` are the versions of it that may be here already.
+      let wished = -1e9, right = () => false;
+      const insist = same => {
+        const since = wished = performance.now(), was = song();
+        right = () => song() !== was || !!same?.includes(was);
+        release();
+        for (const t of [500, 2500]) setTimeout(() => { if (since === wished) urge(); }, t);
       };
+      const urge = () => { if (right() && video()?.paused && video().readyState > 2 && !isAd() && !trying && rested < wished) commands.play(); };
+      document.addEventListener('canplay', () => { if (performance.now() - wished < 10000) urge(); }, true);
 
       const lanes = Array.from({ length: 10 }, () => Promise.resolve([]));
       let lane = 0;
 
       const commands = {
         covers: endpoint => { const i = lane++ % lanes.length; return lanes[i] = lanes[i].then(() => coversOf(endpoint)).catch(() => []); },
-        play: () => handlers.play ? handlers.play() : video()?.play(),
+        play: () => { release(); handlers.play ? handlers.play() : video()?.play(); },
         pause: () => { rested = performance.now(); handlers.pause ? handlers.pause() : video()?.pause(); },
         next: () => { forget(); announce(1); stay(1); insist(); handlers.nexttrack?.({ action: 'nexttrack' }); },
         previous: () => { if (video()?.currentTime < 2.5) announce(-1); forget(); stay(-1); insist(); handlers.previoustrack?.({ action: 'previoustrack' }); },   // later than this, it only goes back to the start of the song
@@ -632,7 +639,7 @@ enum Bridge {
         more: (id, next) => rest(next).then(r => post({ kind: 'more', id, ...readRest(r) }), () => post({ kind: 'more', id })),
         start: async endpoint => {
           const e = JSON.parse(endpoint), w = e.watchEndpoint ?? e.watchPlaylistEndpoint, before = location.href, was = song(), at = video()?.currentTime ?? 0;
-          forget(); stay(0); go(e);
+          forget(); stay(0); insist([w?.videoId]); go(e);
           await sleep(5000);
           // If nothing changed, opens the song at its normal address.
           if (w && location.href === before && song() === was && was !== w.videoId && (video()?.currentTime ?? 0) >= at) {
@@ -650,7 +657,7 @@ enum Bridge {
           const all = rows(), r = all[i];
           if (!r) return;
           if (Number(i) === here(all)) return video()?.paused ? commands.play() : commands.pause();
-          forget(); tell(r); stay(0); pick(r);
+          forget(); tell(r); stay(0); insist(r.both.map(d => d.videoId)); pick(r);
         },
         mode: m => {
           videoMode = m === 'video'; look(isAd()); prefer(); sharpen();
