@@ -723,7 +723,7 @@ struct GenreTile: View {
                 }
                 .offset(x: 12, y: 18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 Text(item.title).font(.system(size: 14.5, weight: .bold)).fontWidth(.expanded).lineLimit(2).multilineTextAlignment(.leading)
-                    .shadow(color: .black.opacity(0.5), radius: 4).frame(maxWidth: 116, alignment: .leading).padding(14)
+                    .frame(maxWidth: 116, alignment: .leading).padding(14)
             }
             .frame(height: 112).clipShape(.rect(cornerRadius: 16, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(hover ? 0.28 : 0.08)) }
@@ -733,7 +733,7 @@ struct GenreTile: View {
         .onHover { h in withAnimation(.smooth(duration: 0.3)) { hover = h } }
     }
     private func cover(_ image: NSImage, _ side: CGFloat) -> some View {
-        ArtworkView(art: .image(image), radius: 9).frame(width: side, height: side).shadow(color: .black.opacity(0.35), radius: 8, y: 3)
+        ArtworkView(art: .image(image), radius: 9).frame(width: side, height: side).castsShadow(radius: 9, 0.35, blur: 8, y: 3)
     }
 }
 

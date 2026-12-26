@@ -89,8 +89,8 @@ extension View {
     /// Keeps something in the middle when Up Next opens.
     func besideQueue(_ open: Bool) -> some View { padding(.trailing, open ? Dock.queue : 0) }
     /// The shadow of a simple shape. A shadow made from the picture would be drawn again for every frame.
-    func castsShadow(radius: CGFloat, _ strength: Double = 1) -> some View {
-        background { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.black.shadow(.drop(color: .black.opacity(0.45), radius: 36, y: 20))).opacity(strength) }
+    func castsShadow(radius: CGFloat, _ strength: Double = 0.45, blur: CGFloat = 36, y: CGFloat = 20) -> some View {
+        background { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.black.shadow(.drop(color: .black.opacity(strength), radius: blur, y: y))) }
     }
     func coverSpot(_ spot: CoverSpot, radius: CGFloat) -> some View { modifier(CoverPlace(spot: spot, radius: radius)) }
 }
