@@ -126,6 +126,8 @@ func clock(_ seconds: Double) -> String {
     @ObservationIgnored private var heard: PageState?
     /// The first cover of a song is kept, because the page may send another one a moment later.
     @ObservationIgnored private var kept: (art: String, video: String, title: String)?
+    /// The name of the last ad. The page keeps it, and its picture, for a moment after the ad.
+    @ObservationIgnored private var sponsor: String?
     /// The song that was asked for, and the name of the one the page still talks about.
     @ObservationIgnored private var coming: (song: PageState.Next, whole: Bool, title: String, artist: String, until: Date)?
     @ObservationIgnored private var cut: (old: String, song: PageState.Next)?
@@ -282,6 +284,7 @@ func clock(_ seconds: Double) -> String {
             }
             else { (s.title, s.artist, s.art, s.time, s.duration, s.rate, s.paused, s.liked) = (c.song.title, c.song.artist, c.song.art, 0, 0, 0, false, false) }   // its time waits until it starts
         }
+        if s.ad { sponsor = s.title } else if s.title == sponsor { (s.title, s.artist, s.art) = (title, artist, artURL) } else { sponsor = nil }
         // When an ad comes first, the page still names the old song for a while.
         if !s.ad { cut = nil } else if let cut, s.next == nil || s.next?.title == cut.old { s.next = cut.song }
         receiving = true; defer { receiving = false }
@@ -290,7 +293,8 @@ func clock(_ seconds: Double) -> String {
             (s.title, s.artist, s.art) = s.next.map { ($0.title, $0.artist, $0.art) } ?? (title.isEmpty ? "Starting soon" : title, artist, artURL)
         }
         if coming == nil {
-            if let k = kept, !k.art.isEmpty, k.title == s.title || !s.ad && !k.video.isEmpty && k.video == s.video { s.art = k.art } else { kept = (s.art, s.ad ? "" : s.video, s.title) }
+            if let k = kept, !k.art.isEmpty, k.title == s.title || !s.ad && !k.video.isEmpty && k.video == s.video { s.art = k.art }
+            else { kept = (s.art, s.ad || s.video != videoID && s.title == title ? "" : s.video, s.title) }   // the ID of the next song comes before its name
         }
         comeBack(&s)
         // Changes only what is new, or everything would be drawn again every second.
@@ -300,6 +304,7 @@ func clock(_ seconds: Double) -> String {
         if !s.ad { look(at: s); trim(s) }
         if videoID != s.video, !s.ad {
             withAnimation(Self.turn) { videoID = s.video; picked = "" }
+            prepare()
             if queueWaits { engine?.send("queue") }
         }
         if !s.lines.isEmpty, videoLines != s.lines { videoLines = s.lines }
@@ -455,11 +460,23 @@ func clock(_ seconds: Double) -> String {
 
     private func loadArt(_ url: String) {
         Task {
-            guard let i = await ImageLoader.load(url, .large), url == artURL else { return }
-            let p = await Palette.of(i)
-            guard url == artURL else { return }
-            withAnimation(.recolor) { art = .image(i); palette = p }
+            // A small copy from a list is better than the cover of the last song.
+            let small = ImageLoader.nearest(url, .large)
+            if let small { await show(small, of: url) }
+            if let i = await ImageLoader.load(url, .large) { if i !== small { await show(i, of: url) } }
+            else if small == nil, url == artURL { withAnimation(.recolor) { art = .empty; palette = .idle } }
         }
+    }
+    private func show(_ i: NSImage, of url: String) async {
+        if url == artURL { withAnimation(.smooth(duration: 0.45)) { art = .image(i) } }
+        let p = await Palette.of(i)
+        if url == artURL { withAnimation(.recolor) { palette = p } }
+    }
+    /// The cover of the next song is loaded early, so it is there when you press Next.
+    private func prepare() {
+        guard engine != nil, let now = queue.firstIndex(where: { $0.id == inQueue }), now + 1 < queue.count else { return }
+        let next = queue[now + 1].item.art
+        Task { await ImageLoader.load(next, .large) }
     }
 
     private func modeChanged(from old: Mode) {
@@ -629,6 +646,7 @@ func clock(_ seconds: Double) -> String {
     func receive(queue new: [CatalogItem]) {
         var seen: [String: Int] = [:]
         let rows = new.map { i in seen[i.video, default: 0] += 1; return QueueRow(id: "\(i.video) \(seen[i.video]!)", item: i) }
+        defer { prepare() }
         guard queueWaits else { return withAnimation(queue.isEmpty ? nil : Self.turn) { queue = rows } }
         guard !starting, new.count > 1, new.contains(where: { $0.video == videoID }) else { return }   // this is still the old list, or only its first song
         queuePatience?.cancel()

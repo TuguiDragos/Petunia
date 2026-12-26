@@ -700,6 +700,26 @@ private func frames(_ picture: CGRect, title: Bool = false, line: Bool = false) 
     p.receive(s)
     #expect(p.artURL == "its own")
 }
+@MainActor @Test func aSongAfterAnAdHasItsOwnNameAndCover() {
+    let p = player()
+    var ad = PageState(title: "Shoes", artist: "Shop", art: "shoes", time: 3, duration: 15, paused: false); (ad.ad, ad.next) = (true, .init(title: "Song", artist: "A", art: "cover"))
+    p.receive(ad)
+    #expect(p.title == "Song" && p.artURL == "cover")
+    ad.ad = false; ad.next = nil; ad.video = "song"   // the ad is over, but the page still has its name and its picture
+    p.receive(ad)
+    #expect(p.title == "Song" && p.artist == "A" && p.artURL == "cover")
+    var s = PageState(title: "Song", artist: "A", art: "large cover", time: 0.1, duration: 200, paused: false); s.video = "song"
+    p.receive(s)
+    #expect(p.title == "Song" && p.artURL == "cover" && p.duration == 200)
+}
+@MainActor @Test func theCoverOfTheLastSongDoesNotStay() {
+    let p = player()
+    func say(_ title: String, _ video: String, _ art: String) { p.receive(PageState(title: title, artist: "A", art: art, time: 9, duration: 100, paused: false, video: video)) }
+    say("One (Official Video)", "1", "one"); say("One", "1", "one")   // the page has found a better name
+    say("One", "2", "one")   // the ID of the next song comes first
+    say("Two", "2", "two")
+    #expect(p.title == "Two" && p.artURL == "two")
+}
 @MainActor @Test func theFirstSongShowsBeforeThePageSpeaks() {
     let p = player()
     var card = CatalogItem(id: 0, title: "First"); card.subtitle = "A"; card.art = "its own"; card.video = "v"; card.play = "endpoint"

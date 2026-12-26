@@ -222,7 +222,9 @@ enum ArtSize: Int, Sendable { case row = 160, tile = 240, card = 640, large = 12
     private static func key(_ address: String, _ size: ArtSize) -> String { "\(size.rawValue) \(address)" }
     private static var loading: [String: Task<NSImage?, Never>] = [:]
     static func ready(_ address: String, _ size: ArtSize) -> NSImage? { address.isEmpty ? nil : cache.object(forKey: key(address, size) as NSString) }
-    static func load(_ address: String, _ size: ArtSize) async -> NSImage? {
+    /// The picture in this size, or the largest copy that is in memory.
+    static func nearest(_ address: String, _ size: ArtSize) -> NSImage? { ready(address, size) ?? [.large, .card, .tile, .row].lazy.compactMap { ready(address, $0) }.first }
+    @discardableResult static func load(_ address: String, _ size: ArtSize) async -> NSImage? {
         if let i = ready(address, size) { return i }
         let key = key(address, size)
         if let task = loading[key] { return await task.value }
