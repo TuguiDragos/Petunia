@@ -9,7 +9,11 @@ enum Bridge {
       const original = ms.setActionHandler.bind(ms);
       // Media keys and headphones go through Petunia, so they follow the same rule as its buttons.
       const skips = { nexttrack: 1, previoustrack: -1 };
-      ms.setActionHandler = (action, fn) => { handlers[action] = fn; return original(action, fn && skips[action] ? () => post({ kind: 'skip', way: skips[action] }) : fn); };
+      let rested = 0;   // when you last paused
+      ms.setActionHandler = (action, fn) => {
+        handlers[action] = fn && action === 'pause' ? (...a) => { rested = performance.now(); return fn(...a); } : fn;
+        return original(action, fn && skips[action] ? () => post({ kind: 'skip', way: skips[action] }) : handlers[action]);
+      };
 
       const video = () => $('ytmusic-player video') || $('video');
       const api = () => $('#movie_player');
@@ -537,15 +541,21 @@ enum Bridge {
         look((await r.json()).contents);
         return [...found];
       };
+      // Another song has to play. Sometimes the page changes it and stays silent.
+      const insist = () => {
+        const since = performance.now(), song = () => api()?.getVideoData?.()?.video_id, was = song();
+        setTimeout(() => { if (video()?.paused && song() !== was && !isAd() && rested < since) commands.play(); }, 2500);
+      };
+
       const lanes = Array.from({ length: 10 }, () => Promise.resolve([]));
       let lane = 0;
 
       const commands = {
         covers: endpoint => { const i = lane++ % lanes.length; return lanes[i] = lanes[i].then(() => coversOf(endpoint)).catch(() => []); },
         play: () => handlers.play ? handlers.play() : video()?.play(),
-        pause: () => handlers.pause ? handlers.pause() : video()?.pause(),
-        next: () => { announce(1); stay(1); handlers.nexttrack?.({ action: 'nexttrack' }); },
-        previous: () => { if (video()?.currentTime < 2.5) announce(-1); stay(-1); handlers.previoustrack?.({ action: 'previoustrack' }); },   // later than this, it only goes back to the start of the song
+        pause: () => { rested = performance.now(); handlers.pause ? handlers.pause() : video()?.pause(); },
+        next: () => { announce(1); stay(1); insist(); handlers.nexttrack?.({ action: 'nexttrack' }); },
+        previous: () => { if (video()?.currentTime < 2.5) announce(-1); stay(-1); insist(); handlers.previoustrack?.({ action: 'previoustrack' }); },   // later than this, it only goes back to the start of the song
         seek: t => { if (isAd()) return; jump = { to: t, id: api()?.getVideoData?.()?.video_id }; handlers.seekto ? handlers.seekto({ action: 'seekto', seekTime: t }) : (video().currentTime = t); },
         volume: x => { api()?.setVolume ? api().setVolume(Math.round(x * 100)) : (video().volume = x); },
         like: () => { $('button', likeBox() ?? undefined)?.click(); setTimeout(send, 600); },
