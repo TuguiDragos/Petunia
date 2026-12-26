@@ -6,15 +6,17 @@ struct ItemArt: View {
     var size = ArtSize.card
     /// The cover stays here, because macOS may empty the memory of the covers at any time.
     @State private var loaded: (art: String, image: NSImage)?
+    @State private var found = Found()
+    private final class Found { var cover: (art: String, image: NSImage)? }   // one that was there already, so it is not drawn twice
     var body: some View {
-        let image = loaded?.art == item.art ? loaded?.image : ImageLoader.nearest(item.art, size)
+        let mine = loaded?.art == item.art ? loaded : found.cover?.art == item.art ? found.cover : nil, image = mine?.image ?? ImageLoader.nearest(item.art, size)
         ArtworkView(art: image.map(Artwork.image) ?? .empty, radius: radius, ratio: item.wide ? 16 / 9 : 1)
             .clipShape(item.round ? AnyShape(.circle) : AnyShape(.rect(cornerRadius: radius, style: .continuous)))
             .task(id: item.art) {
                 guard !item.art.isEmpty, loaded?.art != item.art else { return }
-                let there = ImageLoader.ready(item.art, size) != nil
+                if let i = ImageLoader.ready(item.art, size) { return found.cover = (item.art, i) }
                 guard let i = await ImageLoader.load(item.art, size), !Task.isCancelled else { return }
-                withAnimation(there ? nil : .smooth(duration: 0.25)) { loaded = (item.art, i) }
+                withAnimation(.smooth(duration: 0.25)) { loaded = (item.art, i) }
             }
     }
 }
