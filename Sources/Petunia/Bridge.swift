@@ -665,6 +665,13 @@ enum Bridge {
           if (Number(i) === here(all)) return video()?.paused ? commands.play() : commands.pause();
           forget(); tell(r); stay(0); insist(r.both.map(d => d.videoId)); pick(r);
         },
+        // A song that is stuck asks for its data again. The page and its list stay.
+        wake: id => {
+          const v = video(), at = v?.currentTime ?? 0, row = id && id !== song() && rows().find(r => r.data.videoId === id);
+          if (row) return pick(row);   // the page has not even changed the song
+          if (!(v?.readyState > 0)) return api()?.loadVideoById?.({ videoId: song(), startSeconds: at });
+          for (const t of [at + 4 < v.duration ? at + 4 : Math.max(at - 4, 0), at]) api().seekTo(t, true);   // a jump to the same place would change nothing
+        },
         mode: m => {
           videoMode = m === 'video'; look(isAd()); prefer(); sharpen();
           const t = $('ytmusic-av-toggle'); if (videoMode && t && !t.hasAttribute('toggle-disabled')) $('.video-button', t)?.click();

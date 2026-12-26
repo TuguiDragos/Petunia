@@ -525,22 +525,39 @@ func clock(_ seconds: Double) -> String {
     private func leaveClip() { showClip(); if pickedLines != 0 { pickQuality(0) } }
     private func showClip() { engine?.send("mode", mode == .video && !minimized ? "video" : "") }
 
-    /// Loads the page of YouTube again and goes on from the same second. Not during an ad, because that would hide it.
+    /// A song that is stuck only asks for its data again. If that does not help, or you press again, the whole page loads. Not during an ad, because that would hide it.
     func reload() {
         guard let engine, !isAd else { return }
+        let first = waking == nil
+        waking?.cancel(); waking = nil
+        guard first, ready, hasTrack, isPlaying, anchor.rate == 0 else { return loadPage() }
+        engine.send("wake", coming?.song.video ?? "")
+        waking = Task {
+            let end = ContinuousClock.now + .seconds(3)
+            while isPlaying, anchor.rate == 0, ContinuousClock.now < end, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
+            guard !Task.isCancelled else { return }
+            waking = nil
+            if isPlaying, anchor.rate == 0, !isAd { loadPage() }
+        }
+    }
+    @ObservationIgnored private var waking: Task<Void, Never>?
+    /// The page opens again and goes on from the same second.
+    private func loadPage() {
+        guard let engine, !isAd else { return }
+        let next = coming?.song.video ?? ""
         stale = true; ready = false; coming = nil
         for e in entries where e.page == nil { visit(e) }
         guard hasTrack, !videoID.isEmpty, !shelves.isEmpty else { opened = shelves.isEmpty ? false : opened; return engine.start() }
-        returning = (videoID, elapsed, under?.song(at: elapsed) ?? elapsed, isPlaying, volume); (returned, reloaded) = (.now + .seconds(10), title)
+        returning = (next.isEmpty ? videoID : next, elapsed, under?.song(at: elapsed) ?? elapsed, isPlaying, volume); (returned, reloaded) = (.now + .seconds(10), title)
         setAnchor(elapsed, rate: 0)
         if mode == .video { (pictured, awaitsClip, reloads) = (false, true, reloads + 1); slow?.cancel(); withAnimation(.smooth(duration: 0.3)) { clipLate = true } }
-        engine.open(origin.first ?? videoID, in: origin.last ?? "")
+        engine.open(next.isEmpty ? origin.first ?? videoID : next, in: origin.last ?? "")
     }
     /// Reloads when the clip does not start. Only once for each song.
     private func unstick() {
         guard mode == .video, unstuck != videoID else { return }
         unstuck = videoID
-        reload()
+        loadPage()
     }
     /// Puts the song back where it was before the reload.
     private func comeBack(_ s: inout PageState) {
@@ -703,6 +720,8 @@ func clock(_ seconds: Double) -> String {
         }
     }
     func receive(queue new: [CatalogItem]) {
+        // While the page loads again its list is empty. The one on screen stays until the new one is here.
+        if hasTrack, new.count < min(queue.count, returned > .now ? 2 : 1) { return }
         defer { prepare() }
         guard queueWaits else { return change(to: new) }
         // The new list marks the song that was picked, even while an ad plays before it. Anything else is still the old list, or only its first song.

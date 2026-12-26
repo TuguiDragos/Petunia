@@ -646,6 +646,13 @@ private func sheet(_ at: (Int) -> Int) -> Data {
     p.expect(.init(title: "Three", artist: "C", art: ""))
     #expect(!p.hasVideo)   // nobody knows yet
 }
+@MainActor @Test func upNextNeverGoesEmptyWhileASongPlays() {
+    let p = player()
+    p.receive(PageState(title: "One", artist: "A", time: 9, duration: 100, paused: false, video: "1"))
+    p.receive(queue: [CatalogItem(id: 0, title: "One"), CatalogItem(id: 1, title: "Two")])
+    p.receive(queue: [])   // the page loads again
+    #expect(p.queue.count == 2)
+}
 
 @MainActor @Test func aJumpNeverTakesTheLyricsBack() {
     let p = player()

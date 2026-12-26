@@ -645,7 +645,7 @@ struct VideoStage: View {
                     .padding(.horizontal, side).padding(.bottom, lift)
                     .allowsHitTesting(false)
                 }
-                .overlay { if player.clipLate { Ring().transition(.ring) } }
+                .overlay { if player.clipLate || player.waits { Ring().transition(.ring) } }
                 .frame(width: r.width, height: r.height).clipShape(.rect(cornerRadius: full ? 0 : ClipFrame.corner)).geometryGroup().position(x: r.midX, y: r.midY)
                 .background { Color.clear.frame(width: clip.width, height: clip.height).coverSpot(.clip, radius: full ? 0 : ClipFrame.corner).position(x: clip.midX, y: clip.midY) }
         }
