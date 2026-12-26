@@ -64,9 +64,14 @@ struct LyricsColumn: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The width it has, or will have once Up Next has opened or closed.
     let width: CGFloat
+    /// The controls are hidden, so the line that is sung goes to the middle of the window.
+    let alone: Bool
     @State private var heights: [Int: CGFloat] = [:]
-    @State private var pulled = 0.0
-    @State private var looking = false
+    /// Where the wheel has left the lines. They stay there while the song goes on.
+    @State private var held: Double?
+    /// The line you have just picked, and where the lines were. All the lines on the way are there from the start, so none shows up or goes while they move.
+    @State private var picked: Pick?
+    private struct Pick: Equatable { let line: Int, from: Double }
     @State private var turns = 0
 
     var body: some View {
@@ -74,11 +79,12 @@ struct LyricsColumn: View {
             // Letters have one size. In a narrow column everything is drawn smaller, because that can be animated.
             let size: CGFloat = 38, small: CGFloat = width < 520 ? 0.79 : 1, gap = size * 0.62, current = player.lineIndex ?? 0
             let tops = player.lyrics.indices.reduce(into: [0.0]) { $0.append($0.last! + ((heights[$1] ?? Self.height(rows: breaks(player.lyrics[$1], size, width / small).count + 1, size)) + gap) * small) }
+            let last = tops.count - 1, at = min(current, last), high = g.size.height - (alone ? 0 : 110), tall = tops[min(at + 1, last)] - tops[at] - gap * small, place = alone ? (high - tall) / 2 : high * 0.38
+            let looking = held != nil, shift = held ?? place - tops[at], shifts: [Double] = [shift] + (picked.map { [$0.from, place - tops[min($0.line, last)]] } ?? [])
             ZStack(alignment: .topLeading) {
                 ForEach(Array(player.lyrics.enumerated()), id: \.offset) { i, line in
-                    let y = g.size.height * 0.38 + tops[i] - tops[min(current, tops.count - 1)], d = abs(i - current)
-                    let near = y + pulled > -260 && y + pulled < g.size.height + 160, seen = Self.seen(y + pulled + (tops[i + 1] - tops[i]) / 2, of: g.size.height)
-                    if near { Button { player.seek(line.start); back() } label: {
+                    let top = tops[i], y = top + shift, d = abs(i - current), seen = Self.seen(y + (tops[i + 1] - top) / 2, of: high, alone)
+                    if shifts.contains(where: { top + $0 > -260 && top + $0 < high + 160 }) { Button { turns = 0; picked = Pick(line: i, from: shift) } label: {
                         ZStack(alignment: .topLeading) {
                             KaraokeLine(line: line, time: -1, size: size, width: width / small)
                                 .overlay(alignment: .topLeading) {
@@ -95,24 +101,30 @@ struct LyricsColumn: View {
                     .opacity((i == current ? 1 : looking ? 0.9 : max(0.45, 1.1 - Double(d) * 0.14)) * seen)
                     .offset(y: y)
                     .animation(reduceMotion ? nil : .spring(duration: 0.75, bounce: 0.1).delay(i > current ? min(Double(i - current), 7) * 0.045 : 0), value: current)
-                    .transition(.opacity) }
+                    .transition(.after) }
                 }
             }
-            .offset(y: pulled)
             .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
-            .overlay { Wheel { look(by: $0, within: -tops[tops.count - 1] + tops[min(current, tops.count - 1)] + 80 ... tops[min(current, tops.count - 1)] + 80) } }
+            .overlay { Wheel { look(at: min(max(shift + $0, place - tops[last] + 80), place + 80)) } }
         }
-        .onChange(of: player.lyrics) { heights = [:]; pulled = 0; looking = false }
+        .onChange(of: player.lyrics) { heights = [:]; held = nil; picked = nil }
+        .task(id: picked) {
+            guard let picked, player.lyrics.indices.contains(picked.line) else { return }
+            try? await Task.sleep(for: .milliseconds(20))
+            withAnimation(Self.home) { player.seek(player.lyrics[picked.line].start); held = nil }
+            try? await Task.sleep(for: .seconds(1.2))
+            if !Task.isCancelled { self.picked = nil }
+        }
         .task(id: turns) {
             guard turns > 0 else { return }
             try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled { back() }
+            if !Task.isCancelled { withAnimation(Self.home) { held = nil } }
         }
     }
 
     /// Lines fade towards the top and the bottom. Each fades by itself, because one mask over all of them makes the movement slow.
-    private static func seen(_ y: Double, of height: Double) -> Double {
-        let at = y / max(height, 1), part = min(max(min((at - 0.05) / 0.17, (0.93 - at) / 0.2), 0), 1)
+    private static func seen(_ y: Double, of height: Double, _ alone: Bool) -> Double {
+        let at = y / max(height, 1), part = min(max(min((at - 0.05) / 0.17, alone ? (0.95 - at) / 0.17 : (0.93 - at) / 0.2), 0), 1)
         return part * part * (3 - 2 * part)
     }
     private static func height(rows: Int, _ size: CGFloat) -> CGFloat {
@@ -135,10 +147,9 @@ struct LyricsColumn: View {
             return new
         }
     }
-    private func look(by d: Double, within range: ClosedRange<Double>) {
-        pulled = min(max(pulled + d, range.lowerBound), range.upperBound)
-        if !looking { withAnimation(.smooth(duration: 0.25)) { looking = true } }
+    private func look(at place: Double) {
+        if held == nil { withAnimation(.smooth(duration: 0.25)) { held = place } } else { held = place }
         turns += 1
     }
-    private func back() { withAnimation(.spring(duration: 0.6, bounce: 0.1)) { pulled = 0; looking = false } }
+    private static let home = Animation.spring(duration: 0.6, bounce: 0.1)
 }

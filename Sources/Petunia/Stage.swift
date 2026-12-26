@@ -444,7 +444,7 @@ struct StageView: View {
         ZStack {
             switch mode {
             case .video: if !player.isAd { VideoStage(full: full, alone: alone).transition(.asymmetric(insertion: .opacity.animation(.smooth(duration: 0.35).delay(0.3)), removal: .opacity.animation(.smooth(duration: 0.1)))) }
-            default: SongStage(alone: alone).transition(.asymmetric(insertion: .opacity.animation(.smooth(duration: 0.35).delay(0.3)), removal: .opacity.animation(.smooth(duration: 0.12))))
+            default: SongStage(alone: alone, clicked: clicked).transition(.asymmetric(insertion: .opacity.animation(.smooth(duration: 0.35).delay(0.3)), removal: .opacity.animation(.smooth(duration: 0.12))))
             }
         }
     }
@@ -525,9 +525,15 @@ struct SongLayout {
     }
 }
 
+/// Words wait until the cover has landed. When you go back and forth quickly, they would lie over it.
+private struct Landed: ViewModifier {
+    @Environment(\.coverFlying) private var flying
+    func body(content: Content) -> some View { content.opacity(flying ? 0 : 1).animation(.smooth(duration: flying ? 0.12 : 0.22), value: flying) }
+}
+
 struct SongStage: View {
     @Environment(Player.self) private var player
-    let alone: Bool
+    let alone: Bool, clicked: Bool
     var body: some View {
         if player.hasTrack {
             GeometryReader { g in
@@ -535,7 +541,9 @@ struct SongStage: View {
                 let l = SongLayout(g.size, hasCompany: hasCompany, queue: player.queueOpen)
                 ZStack {
                     // The lines start at the same place. Only their length changes, so nothing has to be measured again.
-                    if words { lyrics(l.beside.width).frame(width: g.size.width - l.beside.minX, height: l.beside.height, alignment: .leading).offset(x: l.beside.minX).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).transition(.opacity) }
+                    if words { lyrics(l.beside.width).frame(width: g.size.width - l.beside.minX, height: l.beside.height, alignment: .leading).offset(x: l.beside.minX).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        // After a click they wait, or the line would slip from under the mouse.
+                        .animation(alone ? .smooth(duration: 0.7) : .smooth(duration: 0.45).delay(clicked ? 0.3 : 0), value: alone).modifier(Landed()).transition(.around) }
                     SongCard(cover: l.cover, centered: !hasCompany).frame(width: l.card.width, height: l.card.height).geometryGroup().position(x: l.card.midX, y: alone ? g.size.height / 2 : l.card.midY)
                 }
             }
@@ -553,10 +561,10 @@ struct SongStage: View {
                 }
                 .frame(width: width, alignment: .leading).id(width < 520).transition(.after).padding(.top, 110).padding(.bottom, 60)
             }
-            .scrollIndicators(.never).padding(.bottom, 130)
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0.07), .init(color: .black, location: 0.16), .init(color: .black, location: 0.74), .init(color: .clear, location: 0.86)], startPoint: .top, endPoint: .bottom))
+            .scrollIndicators(.never).padding(.bottom, alone ? 0 : 130)
+            .mask(LinearGradient(stops: [.init(color: .clear, location: 0.07), .init(color: .black, location: 0.16), .init(color: .black, location: alone ? 0.84 : 0.74), .init(color: .clear, location: alone ? 0.93 : 0.86)], startPoint: .top, endPoint: .bottom))
         } else if !player.lyrics.isEmpty {
-            LyricsColumn(width: width).padding(.bottom, 110)
+            LyricsColumn(width: width, alone: alone)
         }
     }
 }
@@ -569,20 +577,20 @@ struct SongCard: View {
         VStack(alignment: centered ? .center : .leading, spacing: 0) {
             Button { player.lower() } label: { ArtworkView(art: player.art, radius: cover * 0.047).frame(width: cover, height: cover).castsShadow(radius: cover * 0.047).coverSpot(.song, radius: cover * 0.047).contentShape(.rect) }
                 .buttonStyle(PressStyle(depth: 0.97)).help(player.wayBack).accessibilityLabel(player.wayBack)
-            Glide(Text(player.title).font(.system(size: 28, weight: .bold)).fontWidth(.expanded)).dissolves(into: player.title, centered ? .center : .leading).padding(.top, 26)
-            Glide(Text(player.artist.isEmpty ? " " : player.artist).font(.title3).foregroundStyle(.white.opacity(0.7))).dissolves(into: player.artist, centered ? .center : .leading).padding(.top, 4)
-                .overlay(alignment: .bottom) {
-                    ZStack { if centered, let note { Text(note).font(.callout).foregroundStyle(.white.opacity(0.45)).fixedSize() } }
-                        .animation(.smooth(duration: 0.3), value: note).alignmentGuide(.bottom) { $0[.top] - 8 }
-                }
+            // The names fade into their new place. If they moved with the cover, they would be cut on the way.
+            ZStack(alignment: .top) { names.frame(maxWidth: .infinity, alignment: centered ? .center : .leading).id(centered).transition(.around) }.modifier(Landed())
         }
         .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
     }
-    private var note: String? {
-        switch player.lyricsState {
-        case .instrumental: "Instrumental"
-        case .missing: "No lyrics for this song"
-        default: nil
+    private var names: some View {
+        VStack(alignment: centered ? .center : .leading, spacing: 0) {
+            Glide(Text(player.title).font(.system(size: 28, weight: .bold)).fontWidth(.expanded)).dissolves(into: player.title, centered ? .center : .leading).padding(.top, 26)
+            Glide(Text(player.artist.isEmpty ? " " : player.artist).font(.title3).foregroundStyle(.white.opacity(0.7))).dissolves(into: player.artist, centered ? .center : .leading).padding(.top, 4)
+                .overlay(alignment: .bottom) {
+                    let note = centered && player.lyricsState == .instrumental
+                    ZStack { if note { Text("Instrumental").font(.callout).foregroundStyle(.white.opacity(0.45)).fixedSize() } }
+                        .animation(.smooth(duration: 0.3), value: note).alignmentGuide(.bottom) { $0[.top] - 8 }
+                }
         }
     }
 }
@@ -628,7 +636,7 @@ struct VideoStage: View {
                             .frame(maxWidth: wide, alignment: .leading).transition(.around)
                         }
                     }
-                    .standsOut().opacity(player.sharpens && player.clipLate ? 0 : 1)   // the words leave with the picture and come back with it
+                    .standsOut().modifier(Landed()).opacity(player.sharpens && player.clipLate ? 0 : 1)   // the words leave with the picture and come back with it
                     .padding(.horizontal, side).padding(.bottom, lift)
                     .allowsHitTesting(false)
                 }
