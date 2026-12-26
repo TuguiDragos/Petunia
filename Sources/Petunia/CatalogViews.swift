@@ -87,7 +87,7 @@ private extension View {
             GeometryReader { g in
                 if let picked, let r = places[AnyHashable(picked)].map({ g[$0] }) {
                     dark().frame(width: g.size.width, height: g.size.height).background(Color(white: 0.93))
-                        .mask(alignment: .topLeading) { Capsule().frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY).animation(.turn, value: picked).animation(.fits) { $0.opacity(shows ? 1 : 0) } }.modifier(Fan(names: names, first: first, way: way, light: r)).geometryGroup()
+                        .mask(alignment: .topLeading) { Capsule().frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY).animation(.turn, value: picked).animation(.fits) { $0.opacity(shows ? 1 : 0) } }.modifier(Fan(names: names, first: first, way: way, place: r, light: true)).geometryGroup()
                 }
             }
             .allowsHitTesting(false).accessibilityHidden(true)
@@ -109,33 +109,32 @@ enum NamesOpen { case none, one, all }
 /// The names open like the covers: one shows up in the middle and the others come out from its edges.
 private struct Fan: ViewModifier {
     let names: NamesOpen, first: CGRect, way: CGFloat   // how far the first name is from the middle
-    var light: CGRect?   // used for the light: the name under it. It lights up after that name has stopped
+    let place: CGRect
+    var light = false   // the light on the picked name. It lights up after that name has stopped
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func body(content: Content) -> some View {
-        let up = names != .none, out = names == .all, first = first, light = light, way = way, still = reduceMotion
+        let up = names != .none, out = names == .all, first = first, place = place, light = light, way = way, still = reduceMotion
         // Changes further down also move what is above them, so the order of these matters.
         content
             .scaleEffect(up || still ? 1 : 0.6)
             .animation(.spring(duration: 0.5, bounce: 0.22), value: up)
             .visualEffect { c, g in
-                let n = Place(g, first, light, way), at = out || still
+                let n = Side(g, first, place, light, way), at = out || still
                 return c.scaleEffect(n.side == 0 || at ? 1 : 0.04, anchor: n.edge).offset(x: at ? 0 : n.way)
             }
             .animation(.smooth(duration: 0.84), value: out)
-            .visualEffect { c, g in c.opacity((light == nil && Place(g, first, nil, way).side == 0 ? up : out) ? 1 : 0) }
-            .animation(.smooth(duration: 0.25), value: up).animation(.smooth(duration: 0.35).delay(light == nil ? 0.03 : 0.55), value: out)
+            .visualEffect { c, g in c.opacity((!light && Side(g, first, place, light, way).side == 0 ? up : out) ? 1 : 0) }
+            .animation(.smooth(duration: 0.25), value: up).animation(.smooth(duration: 0.35).delay(light ? 0.55 : 0.03), value: out)
     }
-    private struct Place {
+    private struct Side {
         let side: Int, way: CGFloat, edge: UnitPoint
-        nonisolated init(_ g: GeometryProxy, _ first: CGRect, _ light: CGRect?, _ middle: CGFloat) {
-            let r = light ?? g.frame(in: .named(Fan.row))
+        nonisolated init(_ g: GeometryProxy, _ first: CGRect, _ r: CGRect, _ light: Bool, _ middle: CGFloat) {
             side = r.minX > first.minX + 1 ? 1 : r.minX < first.minX - 1 ? -1 : 0
             way = middle + (side > 0 ? first.maxX - r.minX : side < 0 ? first.minX - r.maxX : 0)
             let x = side > 0 ? r.minX : side < 0 ? r.maxX : r.midX
-            edge = UnitPoint(x: (light == nil ? x - r.minX : x) / max(g.size.width, 1), y: 0.5)
+            edge = UnitPoint(x: (light ? x : x - r.minX) / max(g.size.width, 1), y: 0.5)
         }
     }
-    nonisolated static let row = "names"
 }
 
 extension NSScroller {
@@ -197,7 +196,7 @@ struct ShelfNames: View {
     let near: (Int) -> Void   // the mouse rests on a name
     let pick: (Int) -> Void
     @State private var room = 0.0
-    @State private var places: [Int: CGRect] = [:]
+    @State private var widths: [Int: CGFloat] = [:]
     @State private var start = 0
     @State private var held = false
     @State private var pulled = 0.0   // how far the hand has moved the row
@@ -205,7 +204,7 @@ struct ShelfNames: View {
     @State private var now = Slide.Now()
     @State private var mouse = Mouse()
     private final class Mouse { var name: Int?, rest: Task<Void, Never>? }
-    private static let arrow: CGFloat = 34
+    private static let arrow: CGFloat = 34, gap: CGFloat = 8
 
     private var center: Double { (room - taken) / 2 }
     private var most: Double { max(min(room - taken - 2 * margin, 1040) - 2 * Self.arrow, 0) }
@@ -215,19 +214,19 @@ struct ShelfNames: View {
         let middle = center - home, first: CGRect = shown.map(place).first { $0.minX - 4 <= middle && middle <= $0.maxX + 4 } ?? .zero
         let half = held ? most / 2 : (place(here.upperBound).maxX - place(here.lowerBound).minX) / 2, out = names == .all
         let chosen = shelves.firstIndex { $0.id == picked }
-        HStack(spacing: 8) {
+        HStack(spacing: Self.gap) {
             ForEach(Array(shelves.enumerated()), id: \.element.id) { n, s in
                 let fits = shown.contains(n)
                 Button { pick(s.id); bring(n) } label: { Name(title: s.title).foregroundStyle(.white).modifier(Glow()) }
                     .buttonStyle(PressStyle()).accessibilityAddTraits(s.id == picked ? .isSelected : []).onHover { hover(s.id, $0) }
-                    .modifier(Fan(names: names, first: first, way: middle - first.midX)).placed(s.id)
+                    .modifier(Fan(names: names, first: first, way: middle - first.midX, place: place(n))).placed(s.id)
                     .animation(.fits) { $0.opacity(fits ? 1 : 0) }.allowsHitTesting(fits).accessibilityHidden(!fits)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Fan.row)) } action: { places[n] = $0 }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths[n] = $0 }
                     .geometryGroup()   // without this, a name that fades or is pressed would move on its own
             }
         }
-        .fixedSize().coordinateSpace(.named(Fan.row))
-        .lit(picked, names: names, first: first, way: middle - first.midX, shows: chosen.map(shown.contains) == true) { HStack(spacing: 8) { ForEach(shelves) { Name(title: $0.title).foregroundStyle(.black) } } }
+        .fixedSize()
+        .lit(picked, names: names, first: first, way: middle - first.midX, shows: chosen.map(shown.contains) == true) { HStack(spacing: Self.gap) { ForEach(shelves) { Name(title: $0.title).foregroundStyle(.black) } } }
         .modifier(Slide(x: at, now: now))
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).frame(height: 32)
         // The names stay between the arrows, even when you scroll fast.
@@ -257,7 +256,8 @@ struct ShelfNames: View {
         mouse.rest?.cancel(); mouse.name = over ? id : nil
         if over, id != picked { mouse.rest = Task { try? await Task.sleep(for: .seconds(0.09)); if !Task.isCancelled { near(id) } } }
     }
-    private func place(_ n: Int) -> CGRect { places[n] ?? .zero }
+    /// Worked out from the widths. A row that leaves the screen no longer knows its place, and asking for it would never end.
+    private func place(_ n: Int) -> CGRect { CGRect(x: (0..<n).reduce(0) { $0 + (widths[$1] ?? 0) + Self.gap }, y: 0, width: widths[n] ?? 0, height: 32) }
     private func fit(_ a: Int, _ b: Int) -> Bool { place(b).maxX - place(a).minX <= most }
     /// As many whole names as fit, starting with this one. If there is space left, it adds names from before it.
     private func group(from: Int) -> ClosedRange<Int> {
