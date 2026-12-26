@@ -422,7 +422,10 @@ struct SearchView: View {
                 .overlay {
                     Column(margin: margin, most: 640, taken: player.queueTakesRoom ? Dock.queue : 0) {
                         HStack(spacing: 12) {
-                            Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.white.opacity(0.6))
+                            // The wheel shows up only when the answer takes long.
+                            Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.white.opacity(0.6)).opacity(player.searching == nil ? 1 : 0)
+                                .overlay { if player.searching != nil { ProgressView().controlSize(.small) } }
+                                .animation(.smooth(duration: 0.2).delay(player.searching == nil ? 0 : 0.3), value: player.searching == nil)
                             TextField("Songs, albums, artists", text: $player.query).textFieldStyle(.plain).font(.system(size: 24, weight: .semibold)).focused($typing)
                                 .onSubmit { player.runSearch() }
                         }
@@ -439,7 +442,7 @@ struct SearchView: View {
         .onChange(of: player.searchFocus) { typing = true }
         .onChange(of: player.mode.isStage) { if player.mode.isStage { typing = false } }   // while a song is open, the field must not take the keys
         .task(id: player.query) {
-            try? await Task.sleep(for: .milliseconds(650))
+            if !player.query.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
             if !Task.isCancelled { player.runSearch() }
         }
     }

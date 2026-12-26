@@ -55,6 +55,8 @@ func clock(_ seconds: Double) -> String {
     private(set) var moreShelves = true
     private(set) var stacks: [Mode: [CatalogEntry]] = [:]
     private(set) var results: CatalogEntry?
+    /// A search without an answer yet. Until it comes, the old results stay.
+    private(set) var searching: CatalogEntry?
     private(set) var genres: CatalogEntry?
     private(set) var genreCovers: [String: GenreArt] = [:]
     private(set) var profile: CatalogEntry?
@@ -498,7 +500,7 @@ func clock(_ seconds: Double) -> String {
         (title, artist, trackKey, artURL, videoID, searched) = ("", "", "", "", "", "")
         (duration, elapsed, position, isPlaying, isAd, hasVideo) = (0, 0, 0, false, false, false)
         (stacks, results, genres, profile, libraryTab, libraryPages, queue, showQueue, hasLyrics) = ([:], nil, nil, nil, .all, [:], [], false, false)
-        shelves = []; moreShelves = true; opened = false; clipKnown = false; kept = nil; carded = false; lyrics = []; lyricsState = .idle; signedIn = nil; avatar = nil; art = .empty; palette = .idle
+        searching = nil; shelves = []; moreShelves = true; opened = false; clipKnown = false; kept = nil; carded = false; lyrics = []; lyricsState = .idle; signedIn = nil; avatar = nil; art = .empty; palette = .idle
     }
 
     func toggle() {
@@ -635,14 +637,19 @@ func clock(_ seconds: Double) -> String {
         ask("visit", call, address ?? e.address)
         Task {
             try? await Task.sleep(for: .seconds(15))
-            if e.call == call { e.loading = false }
+            if e.call == call { settle(e) }
         }
     }
-    private var entries: [CatalogEntry] { [results, genres, profile].compactMap { $0 } + Array(libraryPages.values) + stacks.values.flatMap { $0 } }
+    /// New results show up only now. If there was no answer, the page says so.
+    private func settle(_ e: CatalogEntry) {
+        e.loading = false
+        if e === searching { (results, searching) = (e, nil) }
+    }
+    private var entries: [CatalogEntry] { [results, searching, genres, profile].compactMap { $0 } + Array(libraryPages.values) + stacks.values.flatMap { $0 } }
     private func entry(_ call: String) -> CatalogEntry? { entries.first { $0.call == call } }
     func receive(page: CatalogPage?, for call: String) {
         guard let e = entry(call) else { return }
-        e.loading = false
+        settle(e)
         guard var page else { return }
         page.remove(deleted)
         if let old = e.page {
@@ -663,9 +670,9 @@ func clock(_ seconds: Double) -> String {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard q != searched else { return }
         searched = q
-        guard q.count > 1 else { results = nil; return }
+        guard q.count > 1 else { return (results, searching) = (nil, nil) }
         let e = CatalogEntry(endpoint: Endpoint.search(q), title: q)
-        results = e; stacks[.search] = []
+        searching = e; stacks[.search] = []
         visit(e)
     }
     func search() { withAnimation(.smooth) { mode = .search; stacks[.search] = [] }; searchFocus += 1 }

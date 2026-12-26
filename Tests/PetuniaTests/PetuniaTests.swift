@@ -233,6 +233,22 @@ private func page(_ count: Int, chips: [CatalogPage.Chip] = []) -> CatalogPage {
     CatalogPage(chips: chips, sections: [CatalogSection(id: 0, title: "", style: .tracks, items: (0..<count).map { CatalogItem(id: $0, title: "\($0)") })])
 }
 
+@MainActor @Test func oldResultsStayUntilNewOnesCome() throws {
+    let p = player()
+    func search(_ q: String) throws -> CatalogEntry { p.query = q; p.runSearch(); return try #require(p.searching) }
+    let one = try search("one")
+    #expect(p.results == nil)
+    p.receive(page: page(3), for: one.call)
+    #expect(p.results === one && p.searching == nil)
+    let two = try search("two"), three = try search("three")
+    p.receive(page: page(1), for: two.call)   // nobody waits for this one any more
+    #expect(p.results === one)
+    p.receive(page: nil, for: three.call)   // YouTube did not answer, so the page says it
+    #expect(p.results === three && three.page == nil && !three.loading)
+    p.query = ""; p.runSearch()
+    #expect(p.results == nil && p.searching == nil)
+}
+
 @MainActor @Test func everyLibraryTabCanBeLeft() {
     let p = player()
     p.mode = .library
