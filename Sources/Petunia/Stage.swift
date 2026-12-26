@@ -69,6 +69,8 @@ struct Column: Layout {
     let margin: CGFloat
     var most: CGFloat = 1040
     var taken: CGFloat
+    /// The width of the whole page, with its scroll bar. The bar comes and goes, and the content must not move with it.
+    var room: CGFloat?
     var animatableData: CGFloat { get { taken } set { taken = newValue } }
     /// How much narrower the content gets in a page this wide.
     func loss(_ width: CGFloat) -> CGFloat { max(min(width - 2 * margin, most), 0) - edges(width).width }
@@ -78,10 +80,10 @@ struct Column: Layout {
     }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? most
-        return CGSize(width: width, height: subviews.first?.sizeThatFits(.init(width: edges(width).width, height: proposal.height)).height ?? 0)
+        return CGSize(width: width, height: subviews.first?.sizeThatFits(.init(width: edges(room ?? width).width, height: proposal.height)).height ?? 0)
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let e = edges(bounds.width)
+        let e = edges(room ?? bounds.width)
         subviews.first?.place(at: CGPoint(x: bounds.minX + e.left, y: bounds.minY), proposal: .init(width: e.width, height: proposal.height))
     }
 }

@@ -532,7 +532,6 @@ struct PageBody: View {
     /// Search results have two columns. Lists of songs have one, so they read in the order they play.
     var paired = false
     var empty = EmptyNote("Nothing here yet")
-    @State private var scrolls = true
     @State private var ending = false
     @State private var width = 0.0
     private var bottom: CGFloat { docked ? 200 : 50 }
@@ -541,20 +540,18 @@ struct PageBody: View {
         let palette = palette ?? player.palette
         // The cover and the name are already known from what was clicked, so they show before the rest.
         if let page = entry.page ?? (entry.loading && entry.header?.art.isEmpty == false ? CatalogPage() : nil) {
-            let list = isList(page), side = margin + (scrolls ? 0 : NSScroller.lane / 2), taken = list && player.queueTakesRoom ? Dock.queue : 0
+            let list = isList(page), side = margin + NSScroller.lane / 2, taken = list && player.queueTakesRoom ? Dock.queue : 0
             // The list gets its new width at once, and only its right edge slides. Otherwise every title would be drawn again for each frame.
             let way = list && player.queueTakesRoom != player.queueOpen ? Column(margin: side, taken: Dock.queue).loss(width) * (player.queueOpen ? -1 : 1) : 0
             ScrollView {
                 // A scroll bar that is always visible takes room on one side. This keeps the content in the middle.
-                Column(margin: side, taken: taken) {
+                Column(margin: side, taken: taken, room: width > 0 ? width : nil) {
                     // These cards all have the same size, so the exact height of the page is known from the start.
                     if page.sections.first?.style == .buttons { VStack(alignment: .leading, spacing: 34) { rows(page, palette) } }
                     else { LazyVStack(alignment: .leading, spacing: 34) { rows(page, palette) } }
                 }
                 .padding(.top, top).padding(.bottom, bottom).transaction(value: taken) { $0.animation = nil }.environment(\.toEdge, way)
-                .offset(x: scrolls ? NSScroller.lane / 2 : 0)
             }
-            .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height > $0.containerSize.height } action: { scrolls = $1 }
             // A long list loads more two screens before its end.
             .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY < $0.containerSize.height * 2 } action: { ending = $1 }
             .onChange(of: ending && !entry.loading ? page.next.first : nil, initial: true) { if $1 != nil { player.loadMore(entry) } }
@@ -636,9 +633,9 @@ struct PageHeader: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 Glide(Text(header.title).font(.system(size: 44, weight: .bold)).fontWidth(.expanded))
-                // If new words grew to their size, they would be drawn again for every frame.
-                if !header.subtitle.isEmpty, !shuffles { Text(header.subtitle).font(.title3).foregroundStyle(.white.opacity(0.75)).lineLimit(2).id(header.subtitle).transition(.identity) }
-                if !header.about.isEmpty { Text(header.about).foregroundStyle(.white.opacity(0.65)).lineLimit(2).frame(maxWidth: 520, alignment: .leading).id(header.about).transition(.opacity) }
+                // New words fade in at their place, once the name has made room for them. If they grew, they would be drawn again for every frame.
+                if !header.subtitle.isEmpty, !shuffles { Text(header.subtitle).font(.title3).foregroundStyle(.white.opacity(0.75)).lineLimit(2).id(header.subtitle).transition(.after) }
+                if !header.about.isEmpty { Text(header.about).foregroundStyle(.white.opacity(0.65)).lineLimit(2).frame(maxWidth: 520, alignment: .leading).id(header.about).transition(.after) }
                 HStack(spacing: 10) {
                     if !header.play.isEmpty { SolidButton(title: "Play", symbol: "play.fill", color: accent) { player.start(header.play) } }
                     else if shuffles {
