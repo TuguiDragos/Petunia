@@ -274,7 +274,7 @@ private struct FoldingPill<Icon: View, Rest: View>: View {
 
 struct SongActions: View {
     @Environment(Player.self) private var player
-    @Binding var open: Bool
+    @State private var open = false
     @State private var sharing = false   // the Share menu points at its button, so the button has to stay
     static func room(_ player: Player) -> CGFloat { DockStyle.width * (player.signedIn == true ? 2 : 1) }
 
@@ -319,10 +319,10 @@ private struct Speaker: View {
 /// Click the speaker to mute. The bar also shows for a moment when a key changes the volume.
 private struct VolumeActions: View {
     @Environment(Player.self) private var player
-    @Binding var open: Bool
+    @State private var open = false
     @State private var dragged = false
     @State private var answers = false
-    static let room: CGFloat = 80
+    static let room: CGFloat = 76   // all that fits beside the buttons in the smallest window
     var body: some View {
         let sounds = player.volume > 0
         FoldingPill(open: $open, toward: .leading, room: Self.room, grows: true, held: dragged || answers) {
@@ -383,8 +383,6 @@ struct Dock: View {
     @Environment(\.coverFlying) private var flying
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var overClip = false   // the clip fills the screen and has stopped moving
-    @State private var heartOpen = false
-    @State private var volumeOpen = false
     @State private var answers = false   // when the heart is turned off, it still shows for a moment after its key
     @State private var open = false
     var body: some View {
@@ -398,10 +396,10 @@ struct Dock: View {
             }
             .font(.callout.weight(.medium)).monospacedDigit().foregroundStyle(.white.opacity(overClip ? 1 : 0.8)).standsOut(overClip).enters(open, y: 30, after: 0.06)
             // One container draws all the glass at once, which is faster.
-            GlassEffectContainer(spacing: 0) { DockRow(between: record ? 0 : 1, left: heartOpen ? SongActions.room(player) : 0, right: volumeOpen ? VolumeActions.room : 0) {
+            GlassEffectContainer(spacing: 0) { DockRow {
                 HStack(spacing: 12) {
                     // In its own container, or it would come out of the pill next to it.
-                    if player.preferences.heart || answers { GlassEffectContainer { SongActions(open: $heartOpen) }.transition(.unfold) }
+                    if player.preferences.heart || answers { GlassEffectContainer { SongActions() }.transition(.unfold) }
                     if onClip { GlassEffectContainer { ClipActions(full: $full) }.transition(.unfold) }
                     if record {
                         Button { player.look(.lyrics) } label: {
@@ -438,7 +436,7 @@ struct Dock: View {
                 .buttonStyle(IconStyle(reach: 40)).disabled(!player.hasTrack)
                 .padding(.horizontal, 14).frame(height: 52).glassEffect(.regular.interactive(), in: .capsule).fixedSize().enters(open, y: 30)
                 HStack(spacing: 12) {
-                    GlassEffectContainer { VolumeActions(open: $volumeOpen) }
+                    GlassEffectContainer { VolumeActions() }
                     HStack(spacing: 0) {
                         if player.hasLyrics {
                             let on = player.mode.isStage && player.showsLyrics
@@ -465,15 +463,9 @@ struct Dock: View {
     }
 }
 
-/// Left side, buttons, right side. The buttons are in the middle of the window, or without the record, in the middle of the free room.
+/// Left side, buttons, right side. The buttons stay in the middle, unless a pill would reach them.
 private struct DockRow: Layout {
-    /// How much of the second case applies, and how far the pills have opened. The buttons move only if a pill would reach them.
-    var between: CGFloat, left: CGFloat, right: CGFloat
     private static let gap: CGFloat = 12
-    var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
-        get { .init(between, .init(left, right)) }
-        set { (between, left, right) = (newValue.first, newValue.second.first, newValue.second.second) }
-    }
     private func sizes(_ width: CGFloat, _ views: Subviews) -> [CGSize] {
         let transport = views[1].sizeThatFits(.unspecified), side = ProposedViewSize(width: max((width - transport.width) / 2 - Self.gap, 0), height: nil)
         return [views[0].sizeThatFits(side), transport, views[2].sizeThatFits(side)]
@@ -483,9 +475,8 @@ private struct DockRow: Layout {
         return CGSize(width: width, height: sizes(width, subviews).map(\.height).max() ?? 0)
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let s = sizes(bounds.width, subviews), start = s[0].width - left, end = bounds.width - s[2].width + right
-        let middle = (bounds.width - s[1].width) / 2, free = (start + end - s[1].width) / 2, x = (middle + (free - middle) * between).rounded()
-        let clear = max(min(x, bounds.width - s[2].width - Self.gap - s[1].width), s[0].width + Self.gap)
+        let s = sizes(bounds.width, subviews), middle = ((bounds.width - s[1].width) / 2).rounded()
+        let clear = max(min(middle, bounds.width - s[2].width - Self.gap - s[1].width), s[0].width + Self.gap)
         for (n, x) in [0, clear, bounds.width - s[2].width].enumerated() {
             subviews[n].place(at: CGPoint(x: bounds.minX + x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(s[n]))
         }

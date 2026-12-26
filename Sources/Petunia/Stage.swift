@@ -179,7 +179,10 @@ struct StageView: View {
         layers
             .overlay(alignment: .trailing) {
                 ZStack { if player.queueTakesRoom || player.queueOpen {
-                    QueuePanel().offset(x: player.queueOpen ? 0 : SongLayout.queue).opacity(player.queueOpen ? 1 : 0).padding(.trailing, Dock.side).padding(.top, filled ? Dock.foot : 16).padding(.bottom, Dock.foot).ignoresSafeArea(edges: filled ? .vertical : .bottom).transition(.asymmetric(insertion: .identity, removal: .move(edge: .trailing).combined(with: .opacity))) } }
+                    QueuePanel().offset(x: player.queueOpen ? 0 : SongLayout.queue).opacity(player.queueOpen ? 1 : 0).padding(.trailing, Dock.side).padding(.top, filled ? Dock.foot : 16).padding(.bottom, Dock.foot).ignoresSafeArea(edges: filled ? .vertical : .bottom)
+                        // After a click it waits, or the song would slip from under the mouse.
+                        .offset(y: alone && !filled ? -SongLayout.rise : 0).animation(alone ? .smooth(duration: 0.7) : .smooth(duration: 0.45).delay(clicked ? 0.3 : 0), value: alone)
+                        .transition(.asymmetric(insertion: .identity, removal: .move(edge: .trailing).combined(with: .opacity))) } }
                     .task(id: player.queueTakesRoom) { await player.moveQueue() }
             }
             .overlay(alignment: .bottom) {
@@ -504,6 +507,8 @@ struct PickSong: View {
 /// Where things go on the screen of the song. The cover is on the left when lyrics or an ad are beside it, and in the middle otherwise.
 struct SongLayout {
     static let queue: CGFloat = 376
+    /// How far Up Next goes up, to the middle, when the toolbar is gone.
+    static let rise = (52 + 16 - Dock.foot) / 2
     let card: CGRect, cover: CGFloat, beside: CGRect
 
     init(_ size: CGSize, hasCompany: Bool, queue: Bool) {
