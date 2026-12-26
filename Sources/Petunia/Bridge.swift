@@ -75,7 +75,7 @@ enum Bridge {
       const likeBox = () => $(BAR + ' ytmusic-like-button-renderer') ?? $('ytmusic-player-page ytmusic-like-button-renderer');
       const control = (old, name) => $(`ytmusic-player-bar .${old} button`) ?? $(`ytmusic-player-bar .${old}`) ?? $(`[class*="${name}Button"] button`);
       // NONE, ALL or ONE.
-      const repeating = () => $('ytmusic-app')?.networkManager?.store?.getState?.()?.queue?.repeatMode ?? $('ytmusic-player-bar')?.getAttribute('repeat-mode') ?? 'NONE';
+      const repeating = () => queue()?.repeatMode ?? $('ytmusic-player-bar')?.getAttribute('repeat-mode') ?? 'NONE';
 
       // Clips show only in Video. Ads always show, in their own card.
       let videoMode = false, card = false, leaving = 0;
@@ -194,10 +194,7 @@ enum Bridge {
           v.requestVideoFrameCallback?.(tell); setTimeout(tell, 400);   // wait for a real picture. A paused clip may never report one
         }, 30);
       };
-      let watched = null, listed = null, told = 0, eager = 0;
-      // YouTube changes its list in small steps. When you have just asked for a new one, it is sent sooner.
-      const listing = new MutationObserver(() => { clearTimeout(told); told = setTimeout(() => sendQueue(), performance.now() < eager ? 60 : 220); });
-      const hurry = () => { eager = performance.now() + 4000; };
+      let watched = null;
       const watcher = new MutationObserver(() => { if (isAd() !== (card && !leaving)) send(); });
       // Auto plays clips at 720p, which is clear and light on memory. YouTube goes lower by itself on a slow connection. A change of quality stops the music
       // for a moment, so we ask for it while a song starts. With Video off, the clip plays at the lowest quality. The sound is always the same.
@@ -207,7 +204,7 @@ enum Bridge {
       let wanted = AUTO, since = 0, asked = '', askedAt = 0;
       const levelsOf = () => (api()?.getAvailableQualityLevels?.() ?? []).filter(l => LINES[l]).sort((x, y) => LINES[y] - LINES[x]);
       // For two seconds after a song from another list, the switch of YouTube still talks about the last one.
-      const known = () => playing()?.videoId === song() || !!versions();
+      const known = () => !!current();
       const hasClip = () => $('ytmusic-av-toggle') && known() ? $('ytmusic-av-toggle').hasAttribute('selected-item-has-video') : video()?.videoWidth > 0;
       // With Premium, a song and its clip are two recordings.
       const paired = () => !!$('ytmusic-av-toggle')?.hasAttribute('selected-queue-item-has-counterpart');
@@ -215,24 +212,34 @@ enum Bridge {
       // plays the song anyway. Then we choose the song, choose the clip again, and go to the same place.
       let lacking = 0;
       const isSong = d => d.navigationEndpoint?.watchEndpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType === 'MUSIC_VIDEO_TYPE_ATV';
-      // The two versions of a song, and which parts of one match the other.
+      // The list, from the memory of the page. With Premium a song can have two versions, and `data` is the one that the page would play.
+      const memory = () => $('ytmusic-app')?.networkManager?.store, queue = () => memory()?.getState?.().queue;
+      const rows = () => {
+        const q = queue(), clips = wanted !== LEAST;
+        return [...(q?.items ?? []), ...(q?.autoplay === false ? [] : q?.automixItems ?? [])].map(item => {
+          const w = item.playlistPanelVideoWrapperRenderer, both = [w?.primaryRenderer?.playlistPanelVideoRenderer ?? item.playlistPanelVideoRenderer, w?.counterpart?.[0]?.counterpartRenderer?.playlistPanelVideoRenderer].filter(Boolean);
+          return { item, both, data: both.find(d => isSong(d) !== clips) ?? both[0] };
+        }).filter(r => r.data);
+      };
+      // The row of the song that plays. With Premium the page leaves old rows marked, so the mark only decides between two copies of the same song.
+      const here = all => {
+        const id = song(), on = all.flatMap((r, n) => id && r.both.some(d => d.videoId === id) ? [n] : []);
+        return on.find(n => all[n].both.some(d => d.videoId === id && d.selected)) ?? on[0] ?? -1;
+      };
+      const current = () => { const all = rows(); return all[here(all)]; };
+      const playing = () => current()?.data;
+      // The two versions of the song that plays, and which parts of one match the other.
       const versions = () => {
-        // The number in the list can be out of date, so we look for the song itself.
-        const q = $('ytmusic-app')?.networkManager?.store?.getState?.().queue, id = api()?.getVideoData?.()?.video_id;
-        const both = [q?.items?.[q.selectedItemIndex], ...(q?.items ?? []), ...(q?.automixItems ?? [])].map(i => i?.playlistPanelVideoWrapperRenderer).map(w =>
-          [w?.primaryRenderer?.playlistPanelVideoRenderer, w?.counterpart?.[0]?.counterpartRenderer?.playlistPanelVideoRenderer, w?.counterpart?.[0]]);
-        const [primary, counterpart, second] = both.find(([p, c]) => p && c && [p.videoId, c.videoId].includes(id)) ?? [];
-        if (!primary) return null;
-        const plays = primary.videoId === id ? 'primary' : 'counterpart', other = plays === 'primary' ? 'counterpart' : 'primary';
+        const r = current(), id = song(), second = r?.item.playlistPanelVideoWrapperRenderer?.counterpart?.[0];
+        if (r?.both.length !== 2) return null;
+        const [primary, counterpart] = r.both, plays = primary.videoId === id ? 'primary' : 'counterpart', other = plays === 'primary' ? 'counterpart' : 'primary';
         return { plays: { primary, counterpart }[plays], other: { primary, counterpart }[other],
           parts: (second.segmentMap?.segment ?? []).map(s => [s[plays + 'VideoStartTimeMilliseconds'], s[other + 'VideoStartTimeMilliseconds'], s.durationMilliseconds].map(x => (Number(x) || 0) / 1000)) };
       };
       // The song and the list to open after a reload.
       const origin = () => {
-        const q = $('ytmusic-app')?.networkManager?.store?.getState?.().queue, id = api()?.getVideoData?.()?.video_id;
-        const all = [...(q?.items ?? []), ...(q?.automixItems ?? [])].map(i => [i.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer ?? i.playlistPanelVideoRenderer, i.playlistPanelVideoWrapperRenderer?.counterpart?.[0]?.counterpartRenderer?.playlistPanelVideoRenderer]);
-        const to = all.find(both => both.some(d => d?.videoId === id))?.[0]?.navigationEndpoint?.watchEndpoint;
-        return [to?.videoId ?? id ?? '', to?.playlistId ?? api()?.getPlaylistId?.() ?? ''];
+        const to = current()?.both[0].navigationEndpoint?.watchEndpoint;
+        return [to?.videoId ?? song() ?? '', to?.playlistId ?? api()?.getPlaylistId?.() ?? ''];
       };
       const missing = () => { const v = versions(); return v && isSong(v.plays) && !isSong(v.other) ? v.other.videoId : undefined; };
       const under = () => { const v = versions(); return v && !isSong(v.plays) && isSong(v.other) && v.parts.length ? { length: seconds(v.other.lengthText), parts: v.parts } : null; };
@@ -281,7 +288,7 @@ enum Bridge {
         if (dark && now - dark > 4000) { dark = now + 15000; post({ kind: 'stuck' }); }
       };
       const prefer = () => {
-        const store = $('ytmusic-app')?.networkManager?.store, want = wanted === LEAST ? 'ATV_PREFERRED' : 'OMV_PREFERRED', v = video();
+        const store = memory(), want = wanted === LEAST ? 'ATV_PREFERRED' : 'OMV_PREFERRED', v = video();
         if (!store || !window.ytcfg?.get?.('IS_SUBSCRIBER') || isAd() || trying) return;
         const queue = store.getState().queue, clip = wanted === LEAST ? undefined : missing(), now = performance.now();
         lacking = clip ? lacking || now : 0;
@@ -320,15 +327,13 @@ enum Bridge {
       // The length is known before the song loads, so the lyrics can be looked for early.
       const seconds = r => text(r).split(':').reduce((all, n) => all * 60 + (Number(n) || 0), 0);
       const length = title => text(playing()?.title) !== title ? 0 : seconds(playing().lengthText);
-      const queued = () => $$('ytmusic-player-queue ytmusic-player-queue-item').filter(e => e.data && !e.closest('[hidden]'));
       const named = d => d ? { title: text(d.title), artist: text(d.shortBylineText ?? d.longBylineText), art: biggest(d.thumbnail?.thumbnails) } : null;
-      const playing = () => $$('ytmusic-player-queue-item').find(e => e.hasAttribute('selected'))?.data;
       const upNext = () => named(playing());
       // Tells the app about the next song right away. YouTube names it only when it starts.
-      const tell = d => { const song = named(d); if (song && !isAd()) post({ kind: 'coming', ...song }); };
+      const tell = r => { const song = named(r?.data); if (song && !isAd()) post({ kind: 'coming', ...song }); };
       const announce = step => {
-        const all = queued(), i = all.findIndex(e => e.hasAttribute('selected'));
-        if (i >= 0 && !(step > 0 && repeating() === 'ONE' && video()?.ended)) tell(all[i + step]?.data);
+        const all = rows(), i = here(all);
+        if (i >= 0 && !(step > 0 && repeating() === 'ONE' && video()?.ended)) tell(all[i + step]);
       };
       // When YouTube loads the same clip again, for another quality, it says 0 for a moment. The last place is kept.
       let reached = { id: '', at: 0 };
@@ -342,8 +347,8 @@ enum Bridge {
         const v = video(), m = ms.metadata, ad = isAd(), sounds = v?.readyState > 2 && !v.seeking;   // without data, the sound stands still
         if (api() && api() !== watched) { watched = api(); watcher.disconnect(); watcher.observe(watched, { attributeFilter: ['class'] }); }
         look(ad); follow();
-        const list = $('ytmusic-player-queue');
-        if (list && list !== listed) { listed = list; listing.disconnect(); listing.observe(list, { childList: true, subtree: true }); sendQueue(); }
+        heed();
+        if (song() !== sung) { sung = song(); sendSoon(); }
         if (!v || !m || !v.currentSrc || !m.title && !ad) return;   // while the page opens, its song has no name for a moment
         prefer(); watch(); sharpen();
         const art = m.artwork?.[m.artwork.length - 1]?.src ?? '';
@@ -527,9 +532,25 @@ enum Bridge {
       // Starts something without loading the page again, so the music does not stop.
       const go = endpoint => { const a = $('ytmusic-nav-bar a.yt-simple-endpoint'); if (!a) return; const old = a.data; a.data = endpoint; a.click(); a.data = old; };
 
-      const sendQueue = () => post({ kind: 'queue', items: $$('ytmusic-player-queue #contents ytmusic-player-queue-item, ytmusic-player-queue ytmusic-player-queue-item').filter((e, i, all) => all.indexOf(e) === i && e.data && !e.closest('[hidden]')).slice(0, 60).map((e, id) => ({
-        id, title: text(e.data.title), subtitle: text(e.data.shortBylineText ?? e.data.longBylineText), art: biggest(e.data.thumbnail?.thumbnails), length: text(e.data.lengthText),
-        video: e.data.videoId ?? '', play: String(id), selected: !!e.selected || e.hasAttribute('selected') })) });
+      // Up to 60 songs, with the one that plays among them.
+      const sendQueue = () => {
+        const all = rows(), now = here(all), from = Math.max(0, now - 30);
+        post({ kind: 'queue', items: all.slice(from, from + 60).map(({ data }, n) => ({
+          id: from + n, title: text(data.title), subtitle: text(data.shortBylineText ?? data.longBylineText), art: biggest(data.thumbnail?.thumbnails), length: text(data.lengthText),
+          video: data.videoId ?? '', play: String(from + n), selected: from + n === now })) });
+      };
+      let told = 0, sung = '', heeded = null;
+      const sendSoon = () => { clearTimeout(told); told = setTimeout(sendQueue, 60); };
+      // The app draws the list, so the page does not have to. With Premium it made all of it again for every song, and stood still for a second.
+      const heed = () => {
+        $('ytmusic-player-queue')?.remove();
+        const store = memory()?.store ?? memory();
+        if (!store?.subscribe || store === heeded) return;
+        heeded = store;
+        let last = [];
+        store.subscribe(() => { const q = queue(), now = [q?.items, q?.automixItems, q?.autoplay]; if (now.some((x, n) => x !== last[n])) { last = now; sendSoon(); } });
+        sendQueue();
+      };
 
       // The first lists come with the page. The others are asked for later.
       const shelves = [];
@@ -546,6 +567,7 @@ enum Bridge {
       const early = setInterval(() => { begin(); if (shelves.length || document.readyState === 'complete') clearInterval(early); }, 50);
       // Says whether you are signed in, then sends the profile picture.
       const hello = setInterval(async () => {
+        heed();
         const signedIn = window.ytcfg?.get?.('LOGGED_IN');
         if (signedIn === undefined || !server()?.fetch || !$('ytmusic-nav-bar a.yt-simple-endpoint')) return;
         clearInterval(hello);
@@ -572,6 +594,9 @@ enum Bridge {
         look((await r.json()).contents);
         return [...found];
       };
+      // The list as the code of YouTube knows it. The songs that it adds after the list are opened like a link.
+      const own = () => [$('ytmusic-app'), $('ytmusic-player-bar')].flatMap(e => [e, e?.polymerController, e?.inst]).find(e => e?.queue?.selectQueueItem)?.queue;
+      const pick = r => own()?.getItems().includes(r.item) ? own().selectQueueItem(r.item) : go(r.data.navigationEndpoint);
       // Another song has to play. Sometimes the page changes it and stays silent.
       const insist = () => {
         const since = performance.now(), was = song();
@@ -590,7 +615,7 @@ enum Bridge {
         seek: t => { if (isAd()) return; forget(); jump = { to: t, id: api()?.getVideoData?.()?.video_id }; handlers.seekto ? handlers.seekto({ action: 'seekto', seekTime: t }) : (video().currentTime = t); },
         volume: x => { api()?.setVolume ? api().setVolume(Math.round(x * 100)) : (video().volume = x); },
         like: () => { $('button', likeBox() ?? undefined)?.click(); setTimeout(send, 600); },
-        shuffle: () => { hurry(); control('shuffle', 'Shuffle')?.click(); },
+        shuffle: () => control('shuffle', 'Shuffle')?.click(),
         repeat: () => { control('repeat', 'Repeat')?.click(); setTimeout(send, 300); },
         playlists: video => playlistsFor(video),
         save: (video, to) => { const [playlist, on] = JSON.parse(to); return save(video, playlist, on); },
@@ -607,7 +632,7 @@ enum Bridge {
         more: (id, next) => rest(next).then(r => post({ kind: 'more', id, ...readRest(r) }), () => post({ kind: 'more', id })),
         start: async endpoint => {
           const e = JSON.parse(endpoint), w = e.watchEndpoint ?? e.watchPlaylistEndpoint, before = location.href, was = song(), at = video()?.currentTime ?? 0;
-          forget(); hurry(); stay(0); go(e);
+          forget(); stay(0); go(e);
           await sleep(5000);
           // If nothing changed, opens the song at its normal address.
           if (w && location.href === before && song() === was && was !== w.videoId && (video()?.currentTime ?? 0) >= at) {
@@ -621,7 +646,12 @@ enum Bridge {
         light: on => { lit = on; if (on) { seen = 0; follow(); } },
         cleared: () => { cleared(); settle(); },
         quality: lines => { wanted = lines; since = Date.now(); prefer(); sharpen(); setTimeout(send, 400); },
-        playQueue: i => { const e = queued()[i]; forget(); hurry(); tell(e?.data); stay(0); ($('ytmusic-play-button-renderer', e) ?? $('.play-button', e))?.click(); },
+        playQueue: i => {
+          const all = rows(), r = all[i];
+          if (!r) return;
+          if (Number(i) === here(all)) return video()?.paused ? commands.play() : commands.pause();
+          forget(); tell(r); stay(0); pick(r);
+        },
         mode: m => {
           videoMode = m === 'video'; look(isAd()); prefer(); sharpen();
           const t = $('ytmusic-av-toggle'); if (videoMode && t && !t.hasAttribute('toggle-disabled')) $('.video-button', t)?.click();

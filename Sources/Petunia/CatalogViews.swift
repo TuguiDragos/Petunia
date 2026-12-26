@@ -976,7 +976,7 @@ struct QueuePanel: View {
     private final class Sight { var seen = CGRect.zero }   // the part of the list on screen
     private static let edge: CGFloat = 12, row: CGFloat = 54, first = UnitPoint(x: 0.5, y: 0.02)
     var body: some View {
-        let now = player.queue.firstIndex { $0.id == player.inQueue }
+        let now = player.queue.firstIndex { $0.id == player.inQueue }, first = now.map { player.queue[$0].item.id } ?? 0
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Up Next").font(.title3.bold())
@@ -992,7 +992,7 @@ struct QueuePanel: View {
                         ScrollView {
                             LazyVStack(spacing: 0) {
                                 ForEach(player.queue) { row in
-                                    QueueRow(item: row.item, now: row.id == player.inQueue, list: list).transition(.dealt(row.item.id - (now ?? 0)))
+                                    QueueRow(item: row.item, now: row.id == player.inQueue, list: list).transition(.dealt(row.item.id - first))
                                 }
                             }
                             .padding(.horizontal, 8).padding(.vertical, Self.edge)

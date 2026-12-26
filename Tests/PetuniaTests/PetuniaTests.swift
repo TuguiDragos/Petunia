@@ -633,6 +633,7 @@ private func sheet(_ at: (Int) -> Int) -> Data {
     #expect(!p.videoWaits)   // from one clip to the next you never wait
 }
 
+
 @MainActor @Test func aJumpNeverTakesTheLyricsBack() {
     let p = player()
     var s = PageState(title: "Song", artist: "A", time: 10, duration: 200, paused: false); s.video = "v"
