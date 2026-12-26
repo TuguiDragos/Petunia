@@ -140,7 +140,7 @@ struct DiscoverView: View {
 }
 
 private extension AnyTransition {
-    /// The covers of another shelf come from its side while the old ones leave to the other, so there is no empty moment between them.
+    /// The covers of another shelf come from its side while the old ones leave to the other, with no empty moment between them.
     static func shelf(_ way: Double) -> AnyTransition {
         let far = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 90 * way
         return .asymmetric(insertion: .opacity.combined(with: .offset(x: far)).animation(.smooth(duration: 0.42)), removal: .opacity.combined(with: .offset(x: -far)).animation(.smooth(duration: 0.26)))

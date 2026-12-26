@@ -629,7 +629,12 @@ private func sheet(_ at: (Int) -> Int) -> Data {
     #expect(p.videoWaits)
     (s.time, s.aspect) = (0.5, 1.8); p.receive(s)
     #expect(!p.videoWaits)
-    p.mode = .video; p.expect(.init(title: "Three", artist: "C", art: ""))
+    p.expect(.init(title: "Three", artist: "C", art: ""))
+    (s.title, s.artist, s.video, s.time, s.aspect) = ("Three", "C", "3", 0.4, 0); p.receive(s)
+    #expect(p.videoWaits)
+    s.paused = true; p.receive(s)
+    #expect(!p.videoWaits)   // nothing more loads while the song is paused
+    p.mode = .video; p.expect(.init(title: "Four", artist: "D", art: ""))
     #expect(!p.videoWaits)   // from one clip to the next you never wait
 }
 
@@ -645,6 +650,15 @@ private func sheet(_ at: (Int) -> Int) -> Data {
     #expect(p.mode == .lyrics && !p.hasVideo)
     p.expect(.init(title: "Three", artist: "C", art: ""))
     #expect(!p.hasVideo)   // nobody knows yet
+}
+@MainActor @Test func upNextMarksTheSongAfterTheAd() {
+    func row(_ i: Int, now: Int) -> CatalogItem { var s = CatalogItem(id: i, title: "\(i)"); (s.video, s.selected) = ("\(i)", i == now); return s }
+    let p = player()
+    var s = PageState(title: "0", artist: "A", time: 9, duration: 100, paused: false, video: "0")
+    p.receive(s); p.receive(queue: [row(0, now: 0), row(1, now: 0)])
+    #expect(p.queue.first { $0.id == p.inQueue }?.item.title == "0")
+    (s.ad, s.title, s.video) = (true, "An ad", "1"); p.receive(s); p.receive(queue: [row(0, now: 1), row(1, now: 1)])
+    #expect(p.queue.first { $0.id == p.inQueue }?.item.title == "1")
 }
 @MainActor @Test func upNextNeverGoesEmptyWhileASongPlays() {
     let p = player()

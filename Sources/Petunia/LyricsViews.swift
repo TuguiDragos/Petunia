@@ -69,7 +69,7 @@ struct LyricsColumn: View {
     @State private var heights: [Int: CGFloat] = [:]
     /// Where the wheel has left the lines. They stay there while the song goes on.
     @State private var held: Double?
-    /// The line you have just picked, and where the lines were. All the lines on the way are there from the start, so none shows up or goes while they move.
+    /// The line you have just picked, and where the lines were. The lines on the way are drawn from the start, so none shows up late.
     @State private var picked: Pick?
     private struct Pick: Equatable { let line: Int, from: Double }
     @State private var turns = 0

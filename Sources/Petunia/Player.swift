@@ -351,7 +351,7 @@ func clock(_ seconds: Double) -> String {
         if !s.ad, coming == nil, timed > 0, songLength > 0, abs(songLength - timed) > 2 { loadLyrics(skip: false) }
         if s.art != artURL { artURL = s.art; leaveCard(); loadArt(s.art) }
         if clipLate, !awaitsClip, coming == nil, pictured, s.paused || s.time > 0.3 { clipMoves() }
-        if early, !s.ad, coming == nil, s.aspect > 0 && (s.paused || s.rate > 0) || s.time > 2 { early = false }
+        if early, !s.ad, coming == nil, s.aspect > 0 && (s.paused || s.rate > 0) || s.time > (s.paused ? 0 : 2) { early = false }
         listen()
     }
 
@@ -666,11 +666,11 @@ func clock(_ seconds: Double) -> String {
     @ObservationIgnored private var picks = 0
     var current: String { picked.isEmpty ? videoID : picked }
     var inQueue: String? {
-        let same = queue.filter { $0.item.video == current && !current.isEmpty }
-        return (same.first(where: \.item.selected) ?? same.first ?? queue.first(where: \.item.selected))?.id
+        let marked = queue.first(where: \.item.selected), same = queue.filter { $0.item.video == current && !current.isEmpty }
+        if isAd, picked.isEmpty, let marked { return marked.id }   // the song that comes after the ad
+        return (same.first(where: \.item.selected) ?? same.first ?? marked)?.id
     }
-    /// A row keeps its identity while the list changes around it. A song that YouTube moves gets a new one each time: it fades out of its place and into the
-    /// new one, because on the way its name would pass over the others.
+    /// A song that YouTube moves gets a new identity, so it fades out and in. If it slid, its name would pass over the others.
     struct QueueRow: Identifiable, Equatable {
         let song: String, moved: Int, item: CatalogItem
         var id: String { moved == 0 ? song : "\(song), \(moved)" }
@@ -703,7 +703,7 @@ func clock(_ seconds: Double) -> String {
         guard new != queue else { return }
         // After Shuffle every song has another place, so nobody slides.
         let place = Dictionary(queue.enumerated().map { ($1.song, $0) }) { first, _ in first }
-        for (n, r) in new.enumerated() where strays.count > 3 ? place[r.song].map { $0 != n } == true : strays.contains(r.song) { moves[r.song, default: 0] += 1 }
+        for (n, r) in new.enumerated() where strays.count > 3 ? place[r.song].map({ $0 != n }) == true : strays.contains(r.song) { moves[r.song, default: 0] += 1 }
         withAnimation(queue.isEmpty ? nil : Self.turn) { queue = rows(list); shuffles = false }
     }
     /// Another song was picked and the list after it is not known yet.
@@ -724,7 +724,7 @@ func clock(_ seconds: Double) -> String {
         if hasTrack, new.count < min(queue.count, returned > .now ? 2 : 1) { return }
         defer { prepare() }
         guard queueWaits else { return change(to: new) }
-        // The new list marks the song that was picked, even while an ad plays before it. Anything else is still the old list, or only its first song.
+        // The new list marks the song that was picked, even during an ad. Anything else is still the old list, or only its first song.
         guard new.count > 1, let now = new.firstIndex(where: \.selected), new[now].video == current || new[now].title == title else { return }
         moves = [:]
         let rows = rows(new)

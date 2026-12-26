@@ -192,7 +192,7 @@ struct ShelfNames: View {
     let shelves: [CatalogSection], picked: Int, names: NamesOpen
     let more: Bool   // more names are coming
     let taken: CGFloat, margin: CGFloat   // the space for Up Next, and the space at the sides
-    let near: (Int) -> Void   // the mouse is over a name
+    let near: (Int) -> Void   // the mouse rests on a name
     let pick: (Int) -> Void
     @State private var room = 0.0
     @State private var places: [Int: CGRect] = [:]
@@ -201,6 +201,8 @@ struct ShelfNames: View {
     @State private var pulled = 0.0   // how far the hand has moved the row
     @State private var dragged = 0.0
     @State private var now = Slide.Now()
+    @State private var mouse = Mouse()
+    private final class Mouse { var name: Int?, rest: Task<Void, Never>? }
     private static let arrow: CGFloat = 34
 
     private var center: Double { (room - taken) / 2 }
@@ -215,7 +217,7 @@ struct ShelfNames: View {
             ForEach(Array(shelves.enumerated()), id: \.element.id) { n, s in
                 let fits = shown.contains(n)
                 Button { pick(s.id); bring(n) } label: { Name(title: s.title).foregroundStyle(.white).modifier(Glow()) }
-                    .buttonStyle(PressStyle()).accessibilityAddTraits(s.id == picked ? .isSelected : []).onHover { if $0, s.id != picked { near(s.id) } }
+                    .buttonStyle(PressStyle()).accessibilityAddTraits(s.id == picked ? .isSelected : []).onHover { hover(s.id, $0) }
                     .modifier(Fan(names: names, first: first, way: middle - first.midX)).placed(s.id)
                     .animation(.fits) { $0.opacity(fits ? 1 : 0) }.allowsHitTesting(fits).accessibilityHidden(!fits)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Fan.row)) } action: { places[n] = $0 }
@@ -247,6 +249,12 @@ struct ShelfNames: View {
         .onGeometryChange(for: Double.self) { $0.size.width } action: { room = $0 }
     }
 
+    /// A mouse that only passes over the row would load the covers of every shelf.
+    private func hover(_ id: Int, _ over: Bool) {
+        guard over || mouse.name == id else { return }
+        mouse.rest?.cancel(); mouse.name = over ? id : nil
+        if over, id != picked { mouse.rest = Task { try? await Task.sleep(for: .seconds(0.09)); if !Task.isCancelled { near(id) } } }
+    }
     private func place(_ n: Int) -> CGRect { places[n] ?? .zero }
     private func fit(_ a: Int, _ b: Int) -> Bool { place(b).maxX - place(a).minX <= most }
     /// As many whole names as fit, starting with this one. If there is space left, it adds names from before it.
@@ -634,7 +642,7 @@ struct PageHeader: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 Glide(Text(header.title).font(.system(size: 44, weight: .bold)).fontWidth(.expanded))
-                // New words fade in at their place, once the name has made room for them. If they grew, they would be drawn again for every frame.
+                // New words fade in once the name has made room for them. If they grew, they would be drawn again for every frame.
                 if !header.subtitle.isEmpty, !shuffles { Text(header.subtitle).font(.title3).foregroundStyle(.white.opacity(0.75)).lineLimit(2).id(header.subtitle).transition(.after) }
                 if !header.about.isEmpty { Text(header.about).foregroundStyle(.white.opacity(0.65)).lineLimit(2).frame(maxWidth: 520, alignment: .leading).id(header.about).transition(.after) }
                 HStack(spacing: 10) {
@@ -916,7 +924,7 @@ struct Card: View {
 }
 
 private extension AnyTransition {
-    /// Songs with a new place fade in one after the other, counted from the one that plays. That one waits until the others have made room.
+    /// Songs with a new place fade in one after the other. The one that plays waits until the others have made room.
     static func dealt(_ n: Int) -> AnyTransition {
         .asymmetric(insertion: .opacity.animation(.smooth(duration: 0.3).delay(n == 0 ? 0.24 : 0.12 + 0.02 * Double(min(abs(n), 12)))), removal: .opacity.animation(.smooth(duration: 0.12)))
     }
