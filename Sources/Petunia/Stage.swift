@@ -131,7 +131,7 @@ struct StageView: View {
                 withTransaction(still) { fly(from: spot(old), to: spot(new)) }
             }
             .background { WindowChrome(hidden: alone || full, full: $full, filled: $filled, barless: $barless, screen: $screen); DockCover(art: player.art) { player.minimized = $0 }; Keys(used: { wake(clicked: $0) }, leave: stepBack).ignoresSafeArea() }
-            .onChange(of: "\(mode) \(player.isAd) \(full) \(player.showQueue)") { wake() }
+            .onChange(of: "\(mode) \(player.isAd) \(full) \(player.showQueue) \(player.waits)") { wake() }
             .onReceive(NotificationCenter.default.publisher(for: NSMenu.didSendActionNotification)) { _ in wake() }
             .task(id: player.isPlaying) {   // the short pause between two songs does not bring the controls back
                 if player.isPlaying { if !alone { wake() } } else {
@@ -404,11 +404,11 @@ struct StageView: View {
         }
     }
 
-    /// Any movement brings the controls back. They leave again after two seconds, but not while a button is held or a menu is open.
+    /// Any movement brings the controls back, and so does a song that waits. They leave after two seconds, unless a button is held or a menu is open.
     private func wake(clicked now: Bool = false) {
         if alone { clicked = now; withAnimation(.smooth(duration: 0.45)) { alone = false } }
         stillness?.cancel()
-        guard player.mode.isStage, player.isPlaying, !player.isAd else { return }
+        guard player.mode.isStage, player.isPlaying, !player.isAd, !player.waits else { return }
         stillness = Task {
             repeat { try? await Task.sleep(for: .seconds(2)) } while !Task.isCancelled && (NSEvent.pressedMouseButtons != 0 || RunLoop.main.currentMode == .eventTracking)
             guard !Task.isCancelled else { return }

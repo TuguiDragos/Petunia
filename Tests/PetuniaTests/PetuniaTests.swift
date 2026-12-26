@@ -681,6 +681,24 @@ private func frames(_ picture: CGRect, title: Bool = false, line: Bool = false) 
     p.receive(s)
     #expect(p.artURL == card.art)
 }
+@MainActor @Test func theClockWaitsForTheSound() async throws {
+    let p = player()
+    var s = PageState(title: "A", artist: "B", time: 50, duration: 200, paused: false)
+    p.receive(s)
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(p.elapsed > 50 && !p.waits)
+    (s.time, s.rate) = (p.elapsed, 0)   // the network has stopped
+    p.receive(s)
+    let stopped = p.elapsed
+    #expect(!p.waits)   // a short wait does not show
+    try await Task.sleep(for: .milliseconds(1300))
+    #expect(p.elapsed == stopped && p.waits)
+    s.rate = 1; p.receive(s)
+    #expect(!p.waits)
+    s.rate = 0; s.paused = true; p.receive(s)   // you stopped it yourself
+    try await Task.sleep(for: .milliseconds(1300))
+    #expect(!p.waits)
+}
 @MainActor @Test func anAdDoesNotBringTheOldSongBack() {
     let p = player()
     p.receive(PageState(title: "Old", artist: "A", time: 50, duration: 100, paused: false))

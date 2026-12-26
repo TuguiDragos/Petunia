@@ -305,7 +305,7 @@ enum Bridge {
         if (i >= 0 && !(step > 0 && repeating() === 'ONE' && video()?.ended)) tell(all[i + step]?.data);
       };
       const send = () => {
-        const v = video(), m = ms.metadata, ad = isAd();
+        const v = video(), m = ms.metadata, ad = isAd(), sounds = v?.readyState > 2 && !v.seeking;   // without data, the sound stands still
         if (api() && api() !== watched) { watched = api(); watcher.disconnect(); watcher.observe(watched, { attributeFilter: ['class'] }); }
         look(ad); follow();
         const list = $('ytmusic-player-queue');
@@ -315,7 +315,7 @@ enum Bridge {
         const art = m.artwork?.[m.artwork.length - 1]?.src ?? '';
         post({
           kind: 'state', title: m.title, artist: m.artist, art,
-          time: v.currentTime || 0, duration: isFinite(v.duration) ? v.duration : ad ? 0 : length(m.title), rate: v.playbackRate,
+          time: v.currentTime || 0, duration: isFinite(v.duration) ? v.duration : ad ? 0 : length(m.title), rate: sounds ? v.playbackRate : 0,
           next: ad ? upNext() : null, paused: v.paused, ad, volume: (api()?.getVolume?.() ?? 100) / 100,
           liked: likeBox()?.getAttribute('like-status') === 'LIKE',
           repeat: repeating(),

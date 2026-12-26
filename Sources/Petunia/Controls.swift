@@ -89,6 +89,7 @@ struct PositionBar: View {
     let tint: Color
     var overClip = false   // over a clip, the bar must be visible on light and on dark
     @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         let end = max(player.duration, 1), active = hovering || player.scrub != nil
         GeometryReader { g in
@@ -98,6 +99,8 @@ struct PositionBar: View {
                 Played(part: min(player.shownPosition / end, 1), tint: tint).turns(with: player.lap)
             }
             .clipShape(.capsule).frame(height: active ? 10 : 6).frame(maxHeight: .infinity).contentShape(.rect)
+            // It breathes while the song waits for its sound.
+            .opacity(player.waits ? 0.4 : 1).animation(player.waits && !reduceMotion ? .easeInOut(duration: 0.8).repeatForever() : .smooth(duration: 0.3), value: player.waits)
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { player.scrub = min(max(0, $0.location.x / g.size.width), 1) * player.duration }
                 .onEnded { _ in if let t = player.scrub { player.scrub = nil; player.seek(t) } })
@@ -107,7 +110,7 @@ struct PositionBar: View {
         .allowsWindowActivationEvents()   // one click is enough, even when another app is in front
         .accessibilityRepresentation {
             Slider(value: Binding { min(player.position, end) } set: { player.seek($0) }, in: 0...end)
-                .accessibilityLabel("Position in song").accessibilityValue(clock(player.position))
+                .accessibilityLabel("Position in song").accessibilityValue(player.waits ? "Loading" : clock(player.position))
         }
     }
 }

@@ -200,7 +200,18 @@ func clock(_ seconds: Double) -> String {
         let i = lyrics.lastIndex { $0.start <= t }
         if i != lineIndex { lineIndex = i }
     }
-    private func setAnchor(_ t: Double, rate: Double = 1) { anchor = (t, .now, rate); position = t; setTime(t) }
+    private func setAnchor(_ t: Double, rate: Double = 1) { anchor = (t, .now, rate); position = t; setTime(t); listen() }
+
+    /// The song should play, but its sound takes longer than usual.
+    private(set) var waits = false
+    @ObservationIgnored private var silence: Task<Void, Never>?
+    private func listen() {
+        let silent = isPlaying && !isAd && anchor.rate == 0
+        guard silent != (silence != nil) else { return }
+        silence?.cancel(); silence = nil
+        if waits { waits = false }
+        if silent { silence = Task { try? await Task.sleep(for: .seconds(1)); if !Task.isCancelled { waits = true } } }
+    }
 
     /// Shows the name and the cover of the song right away, before the page does. `whole` is false for a mix, which may begin with another song.
     func expect(_ next: PageState.Next, whole: Bool = true) {
@@ -294,6 +305,7 @@ func clock(_ seconds: Double) -> String {
         if !s.ad, coming == nil, timed > 0, songLength > 0, abs(songLength - timed) > 2 { loadLyrics(skip: false) }
         if s.art != artURL { artURL = s.art; leaveCard(); loadArt(s.art) }
         if clipLate, !awaitsClip, coming == nil, pictured, s.paused || s.time > 0.3 { clipMoves() }
+        listen()
     }
 
     /// Many songs have a still picture in the place of a clip. They get no Video button.
@@ -501,6 +513,7 @@ func clock(_ seconds: Double) -> String {
         (duration, elapsed, position, isPlaying, isAd, hasVideo) = (0, 0, 0, false, false, false)
         (stacks, results, genres, profile, libraryTab, libraryPages, queue, showQueue, hasLyrics) = ([:], nil, nil, nil, .all, [:], [], false, false)
         searching = nil; shelves = []; moreShelves = true; opened = false; clipKnown = false; kept = nil; carded = false; lyrics = []; lyricsState = .idle; signedIn = nil; avatar = nil; art = .empty; palette = .idle
+        listen()
     }
 
     func toggle() {
