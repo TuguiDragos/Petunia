@@ -32,6 +32,10 @@ func clock(_ seconds: Double) -> String {
     /// The last picture before an ad starts or ends.
     @ObservationIgnored private(set) var still: NSImage?
     private(set) var clipLate = false
+    /// The song has just started, and its clip is not ready.
+    private(set) var early = false
+    /// From one clip to the next there is nothing to wait for.
+    var videoWaits: Bool { early && mode != .video && !isAd }
     /// The same clip is loading again, in another quality.
     private(set) var sharpens = false
     /// Goes up when the clip is back in its place after an ad.
@@ -247,6 +251,7 @@ func clock(_ seconds: Double) -> String {
         if isAd { cut = (before.next?.title ?? "", next); return receive(before) }   // it comes after the ad
         leaveCard()
         coming = (next, whole, before.title, before.artist, .now + (heard == nil ? 12 : 6))
+        early = true
         receive(before)
     }
     /// A song started from its card in Discover. The card itself flies to the place of the cover.
@@ -310,6 +315,7 @@ func clock(_ seconds: Double) -> String {
         if !s.ad { look(at: s); trim(s) }
         if videoID != s.video, !s.ad {
             withAnimation(Self.turn) { videoID = s.video; picked = "" }
+            early = true
             prepare()
             if queueWaits { engine?.send("queue") }
         }
@@ -340,6 +346,7 @@ func clock(_ seconds: Double) -> String {
         if !s.ad, coming == nil, timed > 0, songLength > 0, abs(songLength - timed) > 2 { loadLyrics(skip: false) }
         if s.art != artURL { artURL = s.art; leaveCard(); loadArt(s.art) }
         if clipLate, !awaitsClip, coming == nil, pictured, s.paused || s.time > 0.3 { clipMoves() }
+        if early, !s.ad, coming == nil, s.aspect > 0 && (s.paused || s.rate > 0) || s.time > 2 { early = false }
         listen()
     }
 
@@ -613,7 +620,7 @@ func clock(_ seconds: Double) -> String {
         Task { [picks] in
             try? await Task.sleep(for: .seconds(12))
             guard picks == self.picks, !isAd else { return }
-            starting = false; mark("")
+            (starting, early) = (false, false); mark("")
             if coming != nil { coming = nil; receive(heard ?? PageState()) }
         }
     }

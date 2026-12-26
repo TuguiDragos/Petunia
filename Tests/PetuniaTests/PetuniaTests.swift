@@ -581,6 +581,20 @@ private func sheet(_ at: (Int) -> Int) -> Data {
     s.unsure = false; p.receive(s)   // now it knows
     #expect(p.mode == .lyrics && !p.hasVideo)
 }
+@MainActor @Test func videoWaitsForTheClipOfANewSong() {
+    let p = player()
+    var s = PageState(title: "One", artist: "A", time: 9, duration: 100, paused: false, hasVideo: true, video: "1", aspect: 1.8)
+    p.receive(s)
+    #expect(!p.videoWaits)
+    p.expect(.init(title: "Two", artist: "B", art: ""))
+    #expect(p.videoWaits)
+    (s.title, s.artist, s.video, s.time, s.aspect) = ("Two", "B", "2", 0, 0); p.receive(s)
+    #expect(p.videoWaits)
+    (s.time, s.aspect) = (0.5, 1.8); p.receive(s)
+    #expect(!p.videoWaits)
+    p.mode = .video; p.expect(.init(title: "Three", artist: "C", art: ""))
+    #expect(!p.videoWaits)   // from one clip to the next you never wait
+}
 
 @MainActor @Test func aJumpNeverTakesTheLyricsBack() {
     let p = player()

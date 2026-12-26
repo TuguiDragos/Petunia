@@ -203,7 +203,7 @@ struct DockStyle: ButtonStyle {
     var written = false
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.labelStyle(.iconOnly).font(.system(size: 16)).flows(color).opacity(enabled ? 1 : 0.4).padding(.horizontal, written ? 10 : 0).frame(width: written ? nil : Self.width, height: 44).contentShape(.rect)
+        configuration.label.labelStyle(.iconOnly).font(.system(size: 16)).flows(color).opacity(enabled ? 1 : 0.4).animation(.smooth(duration: 0.3), value: enabled).padding(.horizontal, written ? 10 : 0).frame(width: written ? nil : Self.width, height: 44).contentShape(.rect)
             .gives(configuration.isPressed)
     }
 }
@@ -447,7 +447,7 @@ struct Dock: View {
                         }
                         if player.modes.contains(.video) {
                             let on = player.mode == .video
-                            DockIcon(title: "Video", symbol: DockIcon.video, color: on ? accent : dim, on: on) { player.look(.video) }.transition(.unfold)
+                            DockIcon(title: "Video", symbol: DockIcon.video, color: on ? accent : dim, on: on) { player.look(.video) }.disabled(player.videoWaits).transition(.unfold)
                         }
                         DockIcon(title: "Up Next", symbol: DockIcon.list, color: player.showQueue ? accent : dim, on: player.showQueue) { player.toggleQueue() }
                     }

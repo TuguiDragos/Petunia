@@ -23,7 +23,7 @@ struct Menus: Commands {
         }
         CommandGroup(before: .toolbar) {
             ForEach(Array(player.modes.enumerated()), id: \.element) { i, m in
-                Button { open(); show(m) } label: { Label { Text(player.name(of: m)) } icon: { if m == .video { Image(nsImage: .clip) } else { Image(systemName: Self.symbol(m)) } } }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
+                Button { open(); show(m) } label: { Label { Text(player.name(of: m)) } icon: { if m == .video { Image(nsImage: .clip) } else { Image(systemName: Self.symbol(m)) } } }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)"))).disabled(m == .video && player.videoWaits)
             }
             Divider()
             Button("Back", systemImage: "chevron.left") { player.back() }.keyboardShortcut("[").disabled(player.mode.isStage || player.top == nil)
