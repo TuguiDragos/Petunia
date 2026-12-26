@@ -630,8 +630,9 @@ struct PageHeader: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 Glide(Text(header.title).font(.system(size: 44, weight: .bold)).fontWidth(.expanded))
-                if !header.subtitle.isEmpty, !shuffles { Text(header.subtitle).font(.title3).foregroundStyle(.white.opacity(0.75)).lineLimit(2) }
-                if !header.about.isEmpty { Text(header.about).foregroundStyle(.white.opacity(0.65)).lineLimit(2).frame(maxWidth: 520, alignment: .leading) }
+                // If new words grew to their size, they would be drawn again for every frame.
+                if !header.subtitle.isEmpty, !shuffles { Text(header.subtitle).font(.title3).foregroundStyle(.white.opacity(0.75)).lineLimit(2).id(header.subtitle).transition(.identity) }
+                if !header.about.isEmpty { Text(header.about).foregroundStyle(.white.opacity(0.65)).lineLimit(2).frame(maxWidth: 520, alignment: .leading).id(header.about).transition(.opacity) }
                 HStack(spacing: 10) {
                     if !header.play.isEmpty { SolidButton(title: "Play", symbol: "play.fill", color: accent) { player.start(header.play) } }
                     else if shuffles {
