@@ -44,8 +44,9 @@ Petunia needs, and opens an issue if something has changed. You can run it yours
 PETUNIA_WATCH=catalog swift test --filter youTubeMusicStillFits
 ```
 
-Use `play` in place of `catalog` to play a song and its video too, without sound. When a change is fine and Petunia can
-read it, use `learn`. It adds the new names to `youtube.json`, and the check stops telling you about them.
+Use `play` in place of `catalog` to play a song and its video too, without sound. It also changes the quality, shuffles
+Up Next and goes to the next song. When a change is fine and Petunia can read it, or when Petunia reads something new, use
+`learn`. It looks six times and writes down in `youtube.json` what is there now, and the check goes by that.
 
 ## Send your change
 

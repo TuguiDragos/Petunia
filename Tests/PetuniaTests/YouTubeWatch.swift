@@ -19,10 +19,13 @@ struct Baseline: Codable, Equatable {
     }
     var pages: [String: Names] = [:]
 
-    mutating func learn(_ seen: [Part: Set<String>]) {
-        for (part, names) in seen {
-            let old = pages[part.rawValue]
-            pages[part.rawValue] = Names(always: old.map { $0.always.intersection(names) } ?? names, known: (old?.known ?? []).union(names))
+    /// Several looks in a row. What was in all of them counts as always there, also when Petunia has only now begun to read it.
+    mutating func learn(_ looks: [[Part: Set<String>]]) {
+        for part in Part.allCases {
+            let seen = looks.compactMap { $0[part] }, old = pages[part.rawValue] ?? Names()
+            guard var always = seen.first else { continue }
+            for names in seen.dropFirst() { always.formIntersection(names) }
+            pages[part.rawValue] = Names(always: always.subtracting(old.known).union(old.always.intersection(always)), known: old.known.union(seen.joined()))
         }
     }
     /// `uses` says if Petunia reads this name. What it does not read can go away without a report.
@@ -39,9 +42,9 @@ struct Baseline: Codable, Equatable {
 
 /// What the check tries, in the words of someone who uses Petunia.
 enum Part: String, CaseIterable, Codable {
-    case home = "Discover", search = "Search", album = "Albums", artist = "Artists", playlist = "Playlists", moods = "Moods and genres", more = "Long lists", lyrics = "Lyrics"
-    case song = "Playing a song", clip = "Video", queue = "Up Next", next = "Next song"
-    static let player: Set<Part> = [.song, .clip, .queue, .next]
+    case home = "Discover", search = "Search", album = "Albums", artist = "Artists", playlist = "Playlists", moods = "Moods and genres", more = "Long lists", lyrics = "Lyrics", cover = "Covers"
+    case song = "Playing a song", clip = "Video", queue = "Up Next", quality = "Video quality", shuffle = "Shuffle", next = "Next song"
+    static let player: Set<Part> = [.song, .clip, .queue, .quality, .shuffle, .next]
     var broken: String {
         switch self {
         case .home: "stays empty."
@@ -53,8 +56,11 @@ enum Part: String, CaseIterable, Codable {
         case .lyrics: "do not show up."
         case .song: "does not work. The music does not start."
         case .clip: "shows no picture."
-        case .queue: "stays empty."
+        case .queue: "stays empty, or does not show which song plays."
+        case .quality: "does not change, or takes the clip back to its start."
+        case .shuffle: "changes nothing, or stops the song."
         case .next: "does not start."
+        case .cover: "do not load, are not sharp, or stay the ones of the last song."
         }
     }
 }
@@ -126,9 +132,11 @@ struct Report: Codable, Equatable {
 
 @Test func theWatchTellsWhatChanged() {
     var b = Baseline()
-    b.learn([.search: ["shelfRenderer", "shelfRenderer.title", "chipRenderer"]])
-    b.learn([.search: ["shelfRenderer", "shelfRenderer.title", "podcastRenderer"]])
+    b.learn([[.search: ["shelfRenderer", "shelfRenderer.title", "chipRenderer"]], [.search: ["shelfRenderer", "shelfRenderer.title", "podcastRenderer"]]])
     #expect(b.pages["Search"]?.always == ["shelfRenderer", "shelfRenderer.title"])
+    var later = b
+    later.learn([[.search: ["shelfRenderer", "chipRenderer", "starRenderer"]], [.search: ["shelfRenderer", "chipRenderer", "starRenderer"]]])
+    #expect(later.pages["Search"]?.always == ["shelfRenderer", "starRenderer"])   // one is gone, one is new, and the chips were not always there
     let same = b.changes(in: [.search: ["shelfRenderer", "shelfRenderer.title", "chipRenderer"]]) { _ in true }
     #expect(same.isEmpty)
     let changed = b.changes(in: [.search: ["shelfRenderer", "shelfViewModel", "shelfViewModel.name"]]) { _ in true }
