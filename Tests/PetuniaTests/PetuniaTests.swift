@@ -233,6 +233,36 @@ private func page(_ count: Int, chips: [CatalogPage.Chip] = []) -> CatalogPage {
     CatalogPage(chips: chips, sections: [CatalogSection(id: 0, title: "", style: .tracks, items: (0..<count).map { CatalogItem(id: $0, title: "\($0)") })])
 }
 
+private func shelves(_ count: Int, _ name: String) -> [CatalogSection] {
+    (0..<count).map { n in var i = CatalogItem(id: 0, title: "\(name) song", art: "\(name) \(n)"); (i.play, i.artist, i.wide) = ("{}", "B", true); return CatalogSection(id: n, title: "\(name) \(n)", style: .cards, items: [i]) }
+}
+@Test func theLastVisitIsKeptUntilYouSignOut() async throws {
+    let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString)/Discover.json")
+    defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+    #expect(LastVisit.load(from: file) == nil)
+    let last = LastVisit(shelves: shelves(2, "old"), signedIn: true, avatar: "me")
+    await last.save(to: file)
+    #expect(LastVisit.load(from: file) == last)
+    LastVisit.clear(file)
+    #expect(LastVisit.load(from: file) == nil)
+}
+@MainActor @Test func newShelvesTakeThePlaceOfTheOldOnes() {
+    let p = player()
+    #expect(!p.answered)
+    p.open(with: LastVisit(shelves: shelves(4, "old"), signedIn: true, avatar: ""))
+    #expect(p.shelves.count == 4 && p.signedIn == true && !p.answered)
+    p.receive(shelves: shelves(2, "new"), more: true)
+    #expect(p.answered && p.shelves[0].title == "old 0")   // they wait for their covers
+    p.renew()
+    #expect(p.shelves.map(\.title) == ["new 0", "new 1", "old 2", "old 3"] && p.fresh == nil && p.answered)
+    p.receive(shelves: shelves(3, "new"), more: false)
+    #expect(p.shelves[2].title == "old 2")   // you may be looking at it
+    p.renew()
+    #expect(p.shelves.map(\.title) == ["new 0", "new 1", "new 2"])
+    p.receive(shelves: shelves(4, "later"), more: false)   // after a reload
+    #expect(p.shelves[0].title == "later 0")
+}
+
 @MainActor @Test func oldResultsStayUntilNewOnesCome() throws {
     let p = player()
     func search(_ q: String) throws -> CatalogEntry { p.query = q; p.runSearch(); return try #require(p.searching) }

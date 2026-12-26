@@ -6,6 +6,8 @@ import SwiftUI
 struct Deck: NSViewRepresentable {
     let items: [CatalogItem]
     let start: Int
+    /// New covers show up where the old ones were, instead of opening again.
+    let calm: Bool
     /// The middle cover is flying to the screen of the song.
     let lifted: Bool
     /// It comes back by itself, so it does not fade in.
@@ -16,13 +18,13 @@ struct Deck: NSViewRepresentable {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.covered) private var covered
 
-    func makeNSView(context: Context) -> DeckView { DeckView(items: items, start: start) }
+    func makeNSView(context: Context) -> DeckView { DeckView(items: items, start: start, calm: calm) }
 
     func updateNSView(_ view: DeckView, context: Context) {
         view.onShown = onShown
         view.onChosen = onChosen
         view.reduceMotion = reduceMotion
-        view.update(items)
+        view.items = items   // the same covers, or it would be another deck
         view.lands = lands
         view.lifted = lifted
         view.beside = beside
@@ -34,7 +36,7 @@ final class DeckView: NSView {
     var onShown: ((Int) -> Void)?, onChosen: ((Int) -> Void)?
     var reduceMotion = false
 
-    private var items: [CatalogItem]
+    var items: [CatalogItem]
     private let stage = CALayer(), veil = CAGradientLayer()
     private var cards: [Int: DeckCard] = [:]
     private var motion: DeckMotion
@@ -47,8 +49,9 @@ final class DeckView: NSView {
     private var scrollEnd: Task<Void, Never>?
     private var link: CADisplayLink?
 
-    init(items: [CatalogItem], start: Int) {
+    init(items: [CatalogItem], start: Int, calm: Bool) {
         self.items = items
+        opening = calm ? .still(at: 1) : nil
         motion = .still(at: Double(start))
         shown = start
         super.init(frame: .zero)
@@ -80,16 +83,6 @@ final class DeckView: NSView {
             card.isHidden = lifted
             CATransaction.commit()   // together, or it would show for a moment before it fades in
         }
-    }
-
-    func update(_ new: [CatalogItem]) {
-        guard new != items else { return }
-        items = new
-        for c in cards.values { c.remove() }
-        cards = [:]
-        let last = max(new.count - 1, 0)
-        if motion.target > Double(last) { motion = .still(at: Double(last)) }
-        show()
     }
 
     override func viewDidMoveToWindow() {

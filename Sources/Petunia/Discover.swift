@@ -8,6 +8,7 @@ struct DiscoverView: View {
     @State private var focused: Int?
     @State private var palette = Palette.idle
     @State private var slow = false
+    @State private var calm = false
     @State private var names = NamesOpen.none
     @Environment(\.coverFlying) private var flying
     @Environment(\.docked) private var docked
@@ -22,15 +23,21 @@ struct DiscoverView: View {
         }
         .onChange(of: player.opened) { if !player.opened { (picked, shelfID, focused, slow) = (0, 0, nil, false) } }
         .task(id: "\(player.shelves.isEmpty) \(slow)") {
-            if let s = player.shelves.first {
-                guard !player.opened else { return }
-                await covers(of: s, within: .seconds(2))
-                withAnimation(.smooth(duration: 0.6)) { player.opened = true }
-            } else {
-                try? await Task.sleep(for: .seconds(15))
-                if !Task.isCancelled { withAnimation { slow = true; player.opened = true } }   // the page with Try Again shows up
-            }
+            guard let s = player.shelves.first, !player.opened else { return }
+            await covers(of: s, within: .seconds(2))
+            withAnimation(.smooth(duration: 0.6)) { player.opened = true }
         }
+        .task(id: "\(player.answered) \(slow)") {
+            guard !player.answered else { return slow = false }
+            try? await Task.sleep(for: .seconds(15))
+            if !Task.isCancelled { withAnimation { slow = true; player.opened = true } }   // the page with Try Again shows up
+        }
+        .task(id: player.fresh) {   // the new shelves come when their covers are ready, but not under your hand
+            guard let s = player.fresh?.first, !held else { return }
+            await covers(of: s, within: .seconds(1))
+            if !Task.isCancelled, !held { renew() }
+        }
+        .onChange(of: player.place) { if player.place != .discover { renew() } }
         .task(id: player.opened) {   // after the covers have opened, and with enough names to fill the row
             names = .none
             guard player.opened else { return }
@@ -45,7 +52,19 @@ struct DiscoverView: View {
         .task(id: picked) {
             guard picked != shelfID, let s = player.shelves.first(where: { $0.id == picked }) else { return }
             await covers(of: s, within: .seconds(1))
-            if !Task.isCancelled { withAnimation(.smooth) { shelfID = picked; focused = nil } }
+            if !Task.isCancelled { withAnimation(.smooth) { shelfID = picked; focused = nil; calm = false } }
+        }
+    }
+
+    /// The shelf you use would change in front of you.
+    private var held: Bool { player.place == .discover && (focused != nil || picked != 0) && covers(in: player.fresh) != covers(in: player.shelves) }
+    private func covers(in shelves: [CatalogSection]?) -> [String]? { shelves?.first { $0.id == shelfID }?.items.map(\.art) }
+    private func renew() {
+        guard player.fresh != nil else { return }
+        let before = covers(in: player.shelves)
+        withAnimation(.smooth) {
+            player.renew()
+            if covers(in: player.shelves) != before { (picked, shelfID, focused, calm) = (0, 0, nil, true) }
         }
     }
 
@@ -78,11 +97,11 @@ struct DiscoverView: View {
                 ZStack {
                     if let shelf {
                         // A cover that is flying is hidden here, so it is seen only once.
-                        Deck(items: items, start: items.count / 2, lifted: flying && (player.carded || !player.mode.isStage) && item?.art == player.artURL, lands: player.carded, beside: player.queueOpen) { i in if items.indices.contains(i) { focused = items[i].id } } onChosen: { i in
+                        Deck(items: items, start: items.count / 2, calm: calm, lifted: flying && (player.carded || !player.mode.isStage) && item?.art == player.artURL, lands: player.carded, beside: player.queueOpen) { i in if items.indices.contains(i) { focused = items[i].id } } onChosen: { i in
                             let item = items[i]   // songs have no page of their own
                             item.open.isEmpty ? player.launch(item, palette) : player.open(item)
                         }
-                        .id(shelf.id).transition(.after)
+                        .id(shelf.items.map(\.art)).transition(.after)
                         GeometryReader { g in
                             let side = DeckView.side(g.size.height)
                             Color.clear.frame(width: side, height: side).coverSpot(.deck, radius: DeckView.corner(side)).position(x: g.size.width / 2, y: g.size.height / 2)

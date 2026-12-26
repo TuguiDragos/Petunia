@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct CatalogItem: Identifiable, Hashable, Decodable, Sendable {
+struct CatalogItem: Identifiable, Hashable, Codable, Sendable {
     var id: Int
     var title: String
     var subtitle: String = ""
@@ -31,8 +31,8 @@ struct CatalogItem: Identifiable, Hashable, Decodable, Sendable {
     var tint: Color? { color == 0 ? nil : RGB(hex: UInt32(truncatingIfNeeded: Int64(color)) & 0xFFFFFF).color }
 }
 
-struct CatalogSection: Identifiable, Hashable, Decodable, Sendable {
-    enum Style: String, Decodable, Sendable { case top, tracks, episodes, cards, grid, buttons }
+struct CatalogSection: Identifiable, Hashable, Codable, Sendable {
+    enum Style: String, Codable, Sendable { case top, tracks, episodes, cards, grid, buttons }
     var id: Int
     var title: String
     var style: Style

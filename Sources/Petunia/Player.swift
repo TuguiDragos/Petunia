@@ -53,6 +53,10 @@ func clock(_ seconds: Double) -> String {
     private(set) var lyricsState = LyricsState.idle
     private(set) var shelves: [CatalogSection] = []
     private(set) var moreShelves = true
+    /// The new shelves, while Discover still shows the ones of last time.
+    private(set) var fresh: [CatalogSection]?
+    private(set) var answered = false
+    private var old = false
     private(set) var stacks: [Mode: [CatalogEntry]] = [:]
     private(set) var results: CatalogEntry?
     /// A search without an answer yet. Until it comes, the old results stay.
@@ -81,9 +85,10 @@ func clock(_ seconds: Double) -> String {
     var query = ""
     private(set) var searchFocus = 0
     var visible = true
-    /// nil until the page answers.
+    /// What it was last time, until the page answers. The first time it is nil.
     private(set) var signedIn: Bool?
     private(set) var avatar: NSImage?
+    @ObservationIgnored private var avatarURL = ""
     var login: LoginSession?
     var saving: Saving?
     var needsConsent: Bool { engine?.page.url?.host()?.hasPrefix("consent.") == true }
@@ -160,10 +165,7 @@ func clock(_ seconds: Double) -> String {
         self.preferences = preferences
         self.engine = engine
         engine?.onState = { [weak self] in self?.receive($0) }
-        engine?.onShelves = { [weak self] shelves, more in
-            guard let self else { return }
-            withAnimation(.smooth(duration: 0.35)) { (self.shelves, self.moreShelves) = (shelves, more) }
-        }
+        engine?.onShelves = { [weak self] in self?.receive(shelves: $0, more: $1) }
         engine?.onPage = { [weak self] in self?.receive(page: $1, for: $0) }
         engine?.onMore = { [weak self] in self?.receive(more: $1, toLast: $2, for: $0) }
         engine?.onQueue = { [weak self] in self?.receive(queue: $0) }
@@ -177,8 +179,9 @@ func clock(_ seconds: Double) -> String {
         engine?.onAuto = { [weak self] in self?.pickedLines = 0 }
         engine?.onLight = { [weak self] in self?.onLight($0) }
         engine?.onReload = { [weak self] in self?.ready = false }
-        engine?.onAccount = { [weak self] in self?.pageReady(); self?.signedIn = $0; self?.loadAvatar($1); self?.loadGenres() }
+        engine?.onAccount = { [weak self] in self?.pageReady(); self?.signedIn = $0; if !$0 { self?.avatar = nil }; self?.loadAvatar($1); self?.loadGenres() }
         engine?.onLogin = { [weak self] _ in self?.signIn() }
+        if engine != nil, let last = LastVisit.load() { open(with: last) }
         Task { [weak self] in   // between two messages from the page, the time is worked out here
             while let self {
                 self.tick()
@@ -187,6 +190,26 @@ func clock(_ seconds: Double) -> String {
                 try? await Task.sleep(for: .milliseconds(fine ? 33 : 250))
             }
         }
+    }
+
+    func open(with last: LastVisit) {
+        (shelves, moreShelves, old, signedIn) = (last.shelves, false, true, last.signedIn)
+        loadAvatar(last.avatar)
+    }
+    func receive(shelves new: [CatalogSection], more: Bool) {
+        (moreShelves, answered) = (more, true)
+        if old { fresh = new } else { withAnimation(.smooth(duration: 0.35)) { put(new) } }
+        remember()
+    }
+    /// The new shelves take the place of the old ones.
+    func renew() { if let new = fresh { (fresh, old) = (nil, moreShelves); put(new) } }
+    /// While more are coming, the ones after them stay.
+    private func put(_ new: [CatalogSection]) { shelves = moreShelves ? new + shelves.dropFirst(new.count) : new }
+    /// For the next launch.
+    private func remember() {
+        guard engine != nil, answered, !moreShelves, !stale else { return }
+        let last = LastVisit(shelves: fresh ?? shelves, signedIn: signedIn == true, avatar: avatarURL)
+        Task { await last.save() }
     }
 
     private func tick() {
@@ -422,6 +445,8 @@ func clock(_ seconds: Double) -> String {
 
     private func loadAvatar(_ url: String) {
         guard !url.isEmpty else { return }
+        avatarURL = url
+        remember()   // it can come after the shelves
         Task {
             let picture = await ImageLoader.load(url, .row)
             if signedIn == true { avatar = picture }
@@ -501,7 +526,7 @@ func clock(_ seconds: Double) -> String {
     }
     func signOut() {
         reset(); mode = .discover
-        coverStore.clear(); ImageLoader.clear(); genreCovers = [:]
+        coverStore.clear(); ImageLoader.clear(); LastVisit.clear(); genreCovers = [:]
         URLCache.shared.removeAllCachedResponses()   // the lyrics it has looked for
         Task { await engine?.signOut() }
     }
@@ -512,7 +537,7 @@ func clock(_ seconds: Double) -> String {
         (title, artist, trackKey, artURL, videoID, searched) = ("", "", "", "", "", "")
         (duration, elapsed, position, isPlaying, isAd, hasVideo) = (0, 0, 0, false, false, false)
         (stacks, results, genres, profile, libraryTab, libraryPages, queue, showQueue, hasLyrics) = ([:], nil, nil, nil, .all, [:], [], false, false)
-        searching = nil; shelves = []; moreShelves = true; opened = false; clipKnown = false; kept = nil; carded = false; lyrics = []; lyricsState = .idle; signedIn = nil; avatar = nil; art = .empty; palette = .idle
+        (searching, fresh, answered, old, avatarURL) = (nil, nil, false, false, ""); shelves = []; moreShelves = true; opened = false; clipKnown = false; kept = nil; carded = false; lyrics = []; lyricsState = .idle; signedIn = nil; avatar = nil; art = .empty; palette = .idle
         listen()
     }
 

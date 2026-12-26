@@ -102,6 +102,7 @@ A few small things that are good to know:
   lyrics database. If you turn off lyrics in Settings, nothing is sent.
 - Covers are kept on your Mac, up to 200 MB, so that they open faster. Sign Out deletes them. The covers of moods and
   genres are kept separately, are not tied to your account, and are renewed when they are more than a week old.
+- What Discover showed last time is also kept on your Mac, so that Petunia opens with it at once. Sign Out deletes it.
 - Once a day, Petunia asks GitHub if there is a new version. It says nothing about you or your Mac, and you can turn this
   off in Settings.
 - Petunia has no analytics. Apart from these, it does not send anything anywhere.
