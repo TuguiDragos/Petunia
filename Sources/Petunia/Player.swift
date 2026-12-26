@@ -83,6 +83,9 @@ func clock(_ seconds: Double) -> String {
     }
     /// Keeps the last answer while the next lyrics are looked for, so the screen does not jump.
     private(set) var hasLyrics = false
+    private(set) var hasSynced = false
+    /// Over a clip only synced lyrics can run, so for the others there is no button.
+    var offersLyrics: Bool { hasLyrics && (mode != .video || hasSynced) }
     /// A song always opens without lyrics. Once they are turned on, they stay until you leave the song.
     private(set) var lyricsShown = false
     var showsLyrics: Bool { hasLyrics && mode.isStage && lyricsShown }
@@ -446,7 +449,7 @@ func clock(_ seconds: Double) -> String {
             let r = await Task.detached { sheet.fit(length, map: map, clip: clip, captions: captions) }.value
             guard !Task.isCancelled, key == trackKey else { return }
             switch r {
-            case .synced(let l): lyrics = l; lyricsState = .synced; setTime(elapsed); found(true)
+            case .synced(let l): lyrics = l; lyricsState = .synced; setTime(elapsed); found(true, synced: true)
             case .plain(let p): lyrics = []; lineIndex = nil; lyricsState = .plain(p); found(true)
             case .instrumental: lyricsState = .instrumental; found(false)
             case .none: lyricsState = .missing; found(false)
@@ -454,7 +457,9 @@ func clock(_ seconds: Double) -> String {
         }
     }
 
-    private func found(_ lyrics: Bool) { if hasLyrics != lyrics || settling { withAnimation(.smooth(duration: 0.6)) { hasLyrics = lyrics; settling = false } } }
+    func found(_ lyrics: Bool, synced: Bool = false) {
+        if hasLyrics != lyrics || hasSynced != synced || settling { withAnimation(.smooth(duration: 0.6)) { (hasLyrics, hasSynced, settling) = (lyrics, synced, false) } }
+    }
 
     func applyPreferences() {
         withAnimation(.smooth) { if mode == .video, !preferences.video { mode = .lyrics } }
@@ -567,7 +572,7 @@ func clock(_ seconds: Double) -> String {
         loading?.cancel()
         (title, artist, trackKey, artURL, videoID, searched) = ("", "", "", "", "", "")
         (duration, elapsed, position, isPlaying, isAd, hasVideo) = (0, 0, 0, false, false, false)
-        (stacks, results, genres, profile, libraryTab, libraryPages, queue, showQueue, hasLyrics) = ([:], nil, nil, nil, .all, [:], [], false, false)
+        (stacks, results, genres, profile, libraryTab, libraryPages, queue, showQueue, hasLyrics, hasSynced) = ([:], nil, nil, nil, .all, [:], [], false, false, false)
         (searching, fresh, answered, old, avatarURL) = (nil, nil, false, false, ""); shelves = []; moreShelves = true; opened = false; clipKnown = false; kept = nil; carded = false; lyrics = []; lyricsState = .idle; signedIn = nil; avatar = nil; art = .empty; palette = .idle
         listen()
     }

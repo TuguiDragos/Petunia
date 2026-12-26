@@ -405,6 +405,16 @@ func theClipKeepsItsShapeAndStaysClearOfTheControls(size: CGSize, aspect: Double
     #expect(!p.canSave(song))
 }
 
+@MainActor @Test func overAClipOnlySyncedLyricsHaveAButton() {
+    let p = player()
+    p.receive(PageState(title: "A", artist: "B", duration: 100, paused: false, hasVideo: true))
+    p.found(true); p.mode = .lyrics; p.toggleLyrics()
+    #expect(p.offersLyrics && p.showsLyrics)
+    p.mode = .video; #expect(!p.offersLyrics)
+    p.mode = .lyrics; #expect(p.offersLyrics && p.showsLyrics)   // on the screen of the song nothing has changed
+    p.mode = .video; p.found(true, synced: true); #expect(p.offersLyrics)
+    p.found(false); #expect(!p.offersLyrics)
+}
 @MainActor @Test func theSongsScreenStaysStillAfterAnAdUntilTheLyricsAreKnown() {
     let p = player()
     p.mode = .lyrics

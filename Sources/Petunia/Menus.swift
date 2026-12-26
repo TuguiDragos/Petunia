@@ -28,7 +28,7 @@ struct Menus: Commands {
             Divider()
             Button("Back", systemImage: "chevron.left") { player.back() }.keyboardShortcut("[").disabled(player.mode.isStage || player.top == nil)
             Divider()
-            Button(player.mode.isStage && player.showsLyrics ? "Hide Lyrics" : "Show Lyrics", systemImage: "quote.bubble") { player.toggleLyrics() }.keyboardShortcut("l", modifiers: [.command, .shift]).disabled(!player.hasLyrics || held)
+            Button(player.mode.isStage && player.showsLyrics ? "Hide Lyrics" : "Show Lyrics", systemImage: "quote.bubble") { player.toggleLyrics() }.keyboardShortcut("l", modifiers: [.command, .shift]).disabled(!player.offersLyrics || held)
             Button(player.showQueue ? "Hide Up Next" : "Show Up Next", systemImage: "list.bullet") { player.toggleQueue() }.keyboardShortcut("u").disabled(idle)
             Divider()
         }

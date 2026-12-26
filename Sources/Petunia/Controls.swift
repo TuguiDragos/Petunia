@@ -436,7 +436,7 @@ struct Dock: View {
                 HStack(spacing: 12) {
                     GlassEffectContainer { VolumeActions() }
                     HStack(spacing: 0) {
-                        if player.hasLyrics {
+                        if player.offersLyrics {
                             let on = player.mode.isStage && player.showsLyrics
                             DockIcon(title: on ? "Hide Lyrics" : "Show Lyrics", symbol: on ? "quote.bubble.fill" : "quote.bubble", color: on ? accent : dim, on: on) { player.toggleLyrics() }.disabled(player.isAd).transition(.unfold)
                         }
@@ -447,7 +447,7 @@ struct Dock: View {
                         DockIcon(title: "Up Next", symbol: DockIcon.list, color: player.showQueue ? accent : dim, on: player.showQueue) { player.toggleQueue() }
                     }
                     .padding(.horizontal, 4).glassEffect(.regular.interactive(), in: .capsule).fixedSize()
-                    .animation(.spring(duration: 0.55, bounce: 0.22), value: player.hasLyrics).animation(.spring(duration: 0.55, bounce: 0.22), value: player.modes)
+                    .animation(.spring(duration: 0.55, bounce: 0.22), value: player.offersLyrics).animation(.spring(duration: 0.55, bounce: 0.22), value: player.modes)
                 }
                 .enters(open, x: -120, y: 30, after: 0.06)
             } }
