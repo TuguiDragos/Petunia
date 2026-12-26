@@ -728,7 +728,7 @@ struct GenreTile: View {
                 }
                 .offset(x: 12, y: 18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 Text(item.title).font(.system(size: 14.5, weight: .bold)).fontWidth(.expanded).lineLimit(2).multilineTextAlignment(.leading)
-                    .frame(maxWidth: 116, alignment: .leading).padding(14)
+                    .frame(maxWidth: 132, alignment: .leading).padding(14)   // the longest word fits on one line
             }
             .frame(height: 112).clipShape(.rect(cornerRadius: 16, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(hover ? 0.28 : 0.08)) }
