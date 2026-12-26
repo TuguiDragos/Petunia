@@ -597,6 +597,12 @@ enum Bridge {
       // The list as the code of YouTube knows it. The songs that it adds after the list are opened like a link.
       const own = () => [$('ytmusic-app'), $('ytmusic-player-bar')].flatMap(e => [e, e?.polymerController, e?.inst]).find(e => e?.queue?.selectQueueItem)?.queue;
       const pick = r => own()?.getItems().includes(r.item) ? own().selectQueueItem(r.item) : go(r.data.navigationEndpoint);
+      // The button of YouTube asks for another list and stops the song. This mixes the list that is here.
+      const mix = () => {
+        const list = queue()?.items, now = list?.indexOf(current()?.item) ?? -1;
+        if (now >= 0) memory().dispatch({ type: 'SHUFFLE', payload: now });
+        if (!list || queue().items === list) control('shuffle', 'Shuffle')?.click();
+      };
       // With an account, the page brings back the song of last time and holds it. If you ask for another one too soon, it holds that one too, and all after it.
       const release = () => { if (own()?.blockPlaybackAutostart) own().blockPlaybackAutostart = false; };
       // A song you ask for has to play. Sometimes the page only loads it. `same` are the versions of it that may be here already.
@@ -622,7 +628,7 @@ enum Bridge {
         seek: t => { if (isAd()) return; forget(); jump = { to: t, id: api()?.getVideoData?.()?.video_id }; handlers.seekto ? handlers.seekto({ action: 'seekto', seekTime: t }) : (video().currentTime = t); },
         volume: x => { api()?.setVolume ? api().setVolume(Math.round(x * 100)) : (video().volume = x); },
         like: () => { $('button', likeBox() ?? undefined)?.click(); setTimeout(send, 600); },
-        shuffle: () => control('shuffle', 'Shuffle')?.click(),
+        shuffle: () => mix(),
         repeat: () => { control('repeat', 'Repeat')?.click(); setTimeout(send, 300); },
         playlists: video => playlistsFor(video),
         save: (video, to) => { const [playlist, on] = JSON.parse(to); return save(video, playlist, on); },
