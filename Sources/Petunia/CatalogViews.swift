@@ -4,14 +4,17 @@ struct ItemArt: View {
     let item: CatalogItem
     var radius: CGFloat = 16
     var size = ArtSize.card
+    /// The cover stays here, because macOS may empty the memory of the covers at any time.
     @State private var loaded: (art: String, image: NSImage)?
     var body: some View {
-        let image = loaded?.art == item.art ? loaded?.image : ImageLoader.ready(item.art, size)
+        let image = loaded?.art == item.art ? loaded?.image : ImageLoader.nearest(item.art, size)
         ArtworkView(art: image.map(Artwork.image) ?? .empty, radius: radius, ratio: item.wide ? 16 / 9 : 1)
             .clipShape(item.round ? AnyShape(.circle) : AnyShape(.rect(cornerRadius: radius, style: .continuous)))
             .task(id: item.art) {
-                guard !item.art.isEmpty, ImageLoader.ready(item.art, size) == nil, let i = await ImageLoader.load(item.art, size), !Task.isCancelled else { return }
-                withAnimation(.smooth(duration: 0.25)) { loaded = (item.art, i) }
+                guard !item.art.isEmpty, loaded?.art != item.art else { return }
+                let there = ImageLoader.ready(item.art, size) != nil
+                guard let i = await ImageLoader.load(item.art, size), !Task.isCancelled else { return }
+                withAnimation(there ? nil : .smooth(duration: 0.25)) { loaded = (item.art, i) }
             }
     }
 }

@@ -18,8 +18,16 @@ struct ArtworkView: View {
                 .accessibilityHidden(true)
         case .empty:
             RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.white.opacity(0.08)).aspectRatio(ratio, contentMode: .fit)
-                .overlay { Image(systemName: "music.note").font(.title2).foregroundStyle(.white.opacity(0.4)) }
+                .overlay { Note() }
         }
+    }
+}
+/// Shows up only when a cover takes long. Otherwise it would flash before every cover.
+private struct Note: View {
+    @State private var late = false
+    var body: some View {
+        Image(systemName: "music.note").font(.title2).foregroundStyle(.white.opacity(late ? 0.4 : 0))
+            .task { try? await Task.sleep(for: .seconds(0.6)); if !Task.isCancelled { withAnimation(.smooth(duration: 0.3)) { late = true } } }
     }
 }
 
