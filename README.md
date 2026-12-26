@@ -5,8 +5,8 @@
 <h1 align="center">Petunia</h1>
 
 <p align="center">
-  <strong>YouTube Music, at home on your Mac.</strong><br>
-  Your songs, your playlists and your recommendations in a real Mac app, in the colors of whatever is playing.
+  <strong>A YouTube Music app for your Mac.</strong><br>
+  Unofficial, free and open source. Your songs, your playlists and your recommendations, in the colors of whatever is playing.
 </p>
 
 <p align="center">
@@ -18,11 +18,11 @@
 </p>
 
 <p align="center">
-  <img src="readme-assets/petunia-up-next.webp" width="900" alt="Petunia playing a song. The cover is in the middle of a window that has turned violet like the picture, the player is below it, and the list of songs that follow is open on the right">
+  <img src="readme-assets/petunia-up-next.webp" width="900" alt="Petunia playing a song. The cover is on the left of a window that has turned violet like the picture, the player is below it, and Up Next, the list of songs, is open on the right">
 </p>
 
-**It is much faster than the browser.** Albums and playlists open about twice as fast as on the YouTube Music page, and a
-long list like Liked Music opens about four times as fast. [See what I measured](#questions).
+**It is much faster than the browser.** Albums and playlists open about twice as fast as in a YouTube Music browser tab,
+and a long list like Liked Music opens about four times as fast. [See what I measured](#questions).
 
 **Your account stays strictly on your Mac.** You sign in with Google, and only your Mac remembers it. I cannot see your
 email address, what you watch or how you use the app.
@@ -65,15 +65,15 @@ on the screen. Move the mouse and they come back.
 
 <table>
   <tr valign="top">
-    <td colspan="2"><img src="readme-assets/petunia-video.webp" alt="The clip of a song in the middle of the window, with its blue and gray spreading softly around it and the player below"><br><strong>Video</strong><br>Watch the clip while its colors spread softly around it. Choose the quality you like, up to 4K when the clip has it, or let it fill the whole screen.</td>
+    <td colspan="2"><img src="readme-assets/petunia-video.webp" alt="The video of a song in the middle of the window, with its blue and gray spreading softly around it and the player below"><br><strong>Video</strong><br>Watch the video while its colors spread softly around it. Choose the quality you like, up to 4K when the video has it, or let it fill the whole screen.</td>
   </tr>
   <tr valign="top">
-    <td width="50%"><img src="readme-assets/petunia-lyrics.webp" alt="Lyrics beside the cover, with the line that is being sung lit up word by word"><br><strong>Lyrics</strong><br>The words light up as they are sung. Click a line to jump to it.</td>
-    <td width="50%"><img src="readme-assets/petunia-video-up-next.webp" alt="A clip with the list of songs that follow open beside it"><br><strong>Up Next</strong><br>See what comes next, and click any song to play it now.</td>
+    <td width="50%"><img src="readme-assets/petunia-lyrics.webp" alt="Lyrics beside the cover, with the line that is being sung lit up word by word"><br><strong>Synced lyrics</strong><br>The words light up as they are sung. Click a line to jump to it.</td>
+    <td width="50%"><img src="readme-assets/petunia-video-up-next.webp" alt="A music video with Up Next, the list of songs, open beside it"><br><strong>Up Next</strong><br>See what comes next, and click any song to play it now.</td>
   </tr>
   <tr valign="top">
-    <td><img src="readme-assets/petunia-discover.webp" alt="Discover, with covers fanned out like cards"><br><strong>Discover</strong><br>Go through your recommendations like a deck of cards.</td>
-    <td><img src="readme-assets/petunia-search.webp" alt="Search results for an artist, with the best match first"><br><strong>Search</strong><br>Find songs, albums, artists, clips, playlists and podcasts.</td>
+    <td><img src="readme-assets/petunia-discover.webp" alt="Discover, with album covers fanned out like cards"><br><strong>Discover</strong><br>Go through your recommendations like a deck of cards.</td>
+    <td><img src="readme-assets/petunia-search.webp" alt="Search results for an artist, with the best match first"><br><strong>Search</strong><br>Find songs, albums, artists, videos, playlists and podcasts.</td>
   </tr>
   <tr valign="top">
     <td><img src="readme-assets/petunia-moods-and-genres.webp" alt="Moods and genres as colored cards with covers"><br><strong>Moods and genres</strong><br>Not sure what to play? Start from how you feel.</td>
@@ -86,10 +86,11 @@ A few small things that are good to know:
 - Point at the heart to save the song to a playlist or to share it.
 - Point at the speaker to change the volume, or click it to mute.
 - You can make new playlists and delete the ones you made. Petunia always asks before it deletes one.
-- Songs, clips and covers come straight from YouTube Music. Lyrics come only from YouTube and
-  [LRCLIB](https://lrclib.net), a free lyrics database. When a song has no clip or no lyrics there, Petunia has none either.
-- A clip often starts a little later than the song. Petunia moves the lyrics so that they still match.
-- Clips play in 720p unless you choose something else, and go lower by themselves when your connection is slow.
+- Songs, videos and covers come straight from YouTube Music. Lyrics come only from YouTube and
+  [LRCLIB](https://lrclib.net), a free lyrics database. When a song has no video or no lyrics there, Petunia has none
+  either.
+- In a video, the song often starts a little later. Petunia moves the lyrics so that they still match.
+- Videos play in 720p unless you choose something else, and go lower by themselves when your connection is slow.
 - You can turn off lyrics or video in Settings. Without video, Petunia uses much less of your internet connection, and
   the music sounds the same.
 
@@ -144,23 +145,58 @@ A few small things that are good to know:
 ## Questions
 
 <details>
-<summary><strong>Do I need a YouTube Premium subscription?</strong></summary>
+<summary><strong>What is Petunia?</strong></summary>
 
 <br>
 
-No, Petunia works without one too. You will hear and see ads, just as you do on YouTube Music. I still recommend a
-subscription, because it is much nicer to listen without interruptions.
+Petunia is a free, unofficial YouTube Music app for Mac, made by Țugui Dragoș. In short, it is an interface over YouTube
+Music: WebKit, the engine that Safari uses, opens the YouTube Music page out of sight and plays your music, and Petunia
+draws its own screens on top. It does not hide ads and does not bypass them, and it is not affiliated with Google or
+YouTube.
 
 </details>
 
 <details>
-<summary><strong>Is it really faster than the browser?</strong></summary>
+<summary><strong>Is there a YouTube Music app for Mac?</strong></summary>
+
+<br>
+
+Not an official one. On a computer, Google offers YouTube Music as a website, which
+[Chrome can install as a web app](https://support.google.com/youtubemusic/answer/9231765). Petunia is an unofficial app:
+you control it from the menu bar, with the media keys and from Now Playing, and the music keeps playing after you close
+the window.
+
+</details>
+
+<details>
+<summary><strong>Is Petunia safe?</strong></summary>
+
+<br>
+
+I sign every release, and Apple scans it for malicious software before it gets to you. You sign in on the real Google
+page, and Petunia never reads or keeps your password. The source code is public.
+
+</details>
+
+<details>
+<summary><strong>Do I need a YouTube Premium subscription?</strong></summary>
+
+<br>
+
+No, Petunia works without one. You will hear and see ads, just as you do on YouTube Music, and YouTube gives only the
+version you picked, the song or the video. I still recommend a subscription, because it is much nicer to listen without
+interruptions.
+
+</details>
+
+<details>
+<summary><strong>Is Petunia really faster than the browser?</strong></summary>
 
 <br>
 
 Yes. This is how long it took from the click until the songs were on the screen:
 
-| What I opened | YouTube Music page | Petunia |
+| What I opened | YouTube Music browser tab | Petunia |
 |---|---|---|
 | An album | 0.6 s | 0.3 s |
 | A short playlist | 0.6 s | 0.3 s |
@@ -174,7 +210,7 @@ have already seen is instant in both.
 </details>
 
 <details>
-<summary><strong>Why does it need macOS 26 or later?</strong></summary>
+<summary><strong>Why does Petunia need macOS 26 or later?</strong></summary>
 
 <br>
 
@@ -185,7 +221,7 @@ tried to build it for macOS 15 and macOS 14 too, and it is not possible.
 </details>
 
 <details>
-<summary><strong>How much memory does it use?</strong></summary>
+<summary><strong>How much memory does Petunia use?</strong></summary>
 
 <br>
 
@@ -198,11 +234,11 @@ and Petunia keeps it open out of sight, because that is where your music comes f
 | Petunia, just opened, playing the same song | 708 MB | 11% |
 | Petunia after 5 hours and 44 minutes of video, on the whole screen | 1.1 GB | 34% |
 
-For the last row, I left a playlist running as video for a whole morning, one clip after another. The memory went up and
-down as the clips changed, and it did not keep growing: at the end, the page of YouTube Music was only about 50 MB larger
-than in a Petunia I had just opened.
+For the last row, I left a playlist running as video for a whole morning, one song after another. The memory went up and
+down as the videos changed, and it did not keep growing: at the end, the page of YouTube Music was only about 50 MB
+larger than in a Petunia I had just opened.
 
-If you want it to use less, choose a lower quality for the clip, or turn off Video in Settings when you only want to
+If you want it to use less, choose a lower quality for the video, or turn off Video in Settings when you only want to
 listen.
 
 I measured both the memory and the speed on a MacBook Air with an M3 chip and 16 GB of memory, in December 2026, with the
@@ -222,7 +258,7 @@ change its files, not even me.
 </details>
 
 <details>
-<summary><strong>Can I download music with it?</strong></summary>
+<summary><strong>Can I download music with Petunia?</strong></summary>
 
 <br>
 
@@ -248,14 +284,14 @@ known, Petunia estimates when each word is sung.
 
 It can be one of these:
 
-- The song has no clip, or its clip is only a still picture.
+- The song has no video, or its video is only a still picture.
 - Video is off in Settings.
-- You do not have Premium. YouTube then gives only the version you picked, the song or the clip.
+- You do not have Premium. YouTube then gives only the version you picked, the song or the video.
 
 </details>
 
 <details>
-<summary><strong>Could it stop working one day?</strong></summary>
+<summary><strong>Could Petunia stop working one day?</strong></summary>
 
 <br>
 
@@ -321,8 +357,9 @@ Do you want to fix something yourself? Fixes for bugs of any kind and for stabil
 
 I am Țugui Dragoș, a small independent developer. I am entirely self-taught: I have no computer science degree, only
 time and a refusal to stay where I started. I came from automation, and now I am learning quantum computing in public.
+I also make [Peel](https://peel.tuguidragos.com/), a free and open source uninstaller and cleaner for the Mac.
 
-[More about me](https://tuguidragos.com/about) · [Buy me a coffee](https://buymeacoffee.com/tuguidragos)
+[More about me](https://tuguidragos.com/about/) · [Buy me a coffee](https://buymeacoffee.com/tuguidragos)
 
 <details>
 <summary><h2>License</h2></summary>
@@ -339,5 +376,5 @@ Petunia comes with no warranty, to the extent the law allows.
 
 Petunia is an unofficial project and is not affiliated with Google or YouTube. YouTube and YouTube Music are trademarks
 of Google LLC. When you use the service, the [YouTube Terms of Service](https://www.youtube.com/t/terms) still apply, and
-they limit access by means other than the ones YouTube provides. The songs, covers and clips in the pictures belong to
-their owners.
+they limit access by means other than the ones YouTube provides. The songs, covers and videos in the pictures belong
+to their owners.
