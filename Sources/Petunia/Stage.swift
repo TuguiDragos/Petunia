@@ -410,6 +410,7 @@ struct StageView: View {
 
     /// Any movement brings the controls back, and so does a song that waits. They leave after two seconds, unless a button is held or a menu is open.
     private func wake(clicked now: Bool = false) {
+        if now { NSCursor.setHiddenUntilMouseMoves(false) }   // a click without a movement brings it back too
         if alone { clicked = now; withAnimation(.smooth(duration: 0.45)) { alone = false } }
         stillness?.cancel()
         guard player.mode.isStage, player.isPlaying, !player.isAd, !player.waits else { return }
@@ -417,7 +418,8 @@ struct StageView: View {
             repeat { try? await Task.sleep(for: .seconds(2)) } while !Task.isCancelled && (NSEvent.pressedMouseButtons != 0 || RunLoop.main.currentMode == .eventTracking)
             guard !Task.isCancelled else { return }
             withAnimation(.smooth(duration: 0.7)) { alone = true }
-            if NSApp.isActive, !player.queueOpen { NSCursor.setHiddenUntilMouseMoves(true) }
+            let under = NSApp.window(withWindowNumber: NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0))
+            if NSApp.isActive, under?.isMainWindow == true, !player.queueOpen { NSCursor.setHiddenUntilMouseMoves(true) }   // not over a sheet or another app
         }
     }
 

@@ -691,6 +691,8 @@ enum Bridge {
         html.petunia-video:not(.petunia-ad) ytmusic-player, html.petunia-video:not(.petunia-ad) ytmusic-player :is(#song-video, #movie_player, .html5-video-container) { background: none !important; }
         /* What lies over a clip: suggestions, the badge of the channel, the end screen, the circle that Petunia has too. Never during an ad. */
         html.petunia-video:not(.petunia-ad) #movie_player :is(.ytp-chrome-top, .ytp-chrome-bottom, .ytp-gradient-top, .ytp-gradient-bottom, .ytp-cards-teaser, .ytp-cards-button, .ytp-ce-element, .ytp-overlays-container, .ytp-spinner, .iv-branding, .branding-img-container) { display: none !important; }
+        /* The page would hide the cursor over a clip, or turn it into a hand under our buttons. */
+        #movie_player, html:not(.petunia-ad) * { cursor: default !important; }
         /* Ads: below the video the card has a 74 px strip for Sponsored and Skip. Nothing is hidden or covered. */
         html.petunia-ad ytmusic-player { border-radius: 20px !important; overflow: hidden !important; background: rgb(22 23 28) !important; }
         html.petunia-ad ytmusic-player video { height: calc(100% - 74px) !important; background: #000; }`;
