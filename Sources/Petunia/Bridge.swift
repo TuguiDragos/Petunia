@@ -162,7 +162,7 @@ enum Bridge {
         const since = performance.now(), wait = () => {
           const w = video(), t = w?.currentTime ?? 0, moves = w?.readyState > 2 && t > 0.05 && comes(t) && (w.videoWidth || !paired() && !hasClip()), ends = isAd() || !videoMode;
           if (!ends && !moves && performance.now() - since < 8000) { staying = requestAnimationFrame(wait); return; }
-          staying = 0; post({ kind: 'moves' });
+          staying = 0; send(); post({ kind: 'moves' });
           if (ends) return farewell.remove();
           farewell.style.transition = 'opacity .45s ease'; farewell.style.opacity = '0';
           setTimeout(() => { if (!staying) farewell.remove(); }, 500);
@@ -350,7 +350,8 @@ enum Bridge {
           liked: likeBox()?.getAttribute('like-status') === 'LIKE',
           repeat: repeating(),
           hasVideo: trying || hasClip(), paired: trying || paired(), board: board(api()?.getVideoData?.()?.video_id),
-          video: api()?.getVideoData?.()?.video_id ?? '', origin: ad ? [] : origin(), aspect: v.videoHeight ? shape(v) : 0, sheets: ad ? [] : sheets(api()?.getVideoData?.()?.video_id),
+          video: api()?.getVideoData?.()?.video_id ?? '', origin: ad ? [] : origin(), aspect: v.videoHeight && !staying ? shape(v) : 0,   // the frame takes the new shape together with the new picture
+          sheets: ad ? [] : sheets(api()?.getVideoData?.()?.video_id),
           under: ad ? null : under(),
           lines: ad ? [] : levelsOf().map(l => LINES[l]), shown: LINES[api()?.getPlaybackQuality?.()] ?? 0,
         });

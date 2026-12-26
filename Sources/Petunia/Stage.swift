@@ -131,12 +131,14 @@ struct StageView: View {
                 withTransaction(still) { fly(from: spot(old), to: spot(new)) }
             }
             .background { WindowChrome(hidden: alone || full, full: $full, filled: $filled, barless: $barless, screen: $screen); DockCover(art: player.art) { player.minimized = $0 }; Keys(used: { wake(clicked: $0) }, leave: stepBack).ignoresSafeArea() }
-            .onChange(of: "\(mode) \(player.isAd) \(full) \(player.showQueue) \(player.waits)") { wake() }
+            .onChange(of: "\(mode) \(player.isAd) \(full) \(player.showQueue)") { wake() }
+            // A clip that loads has its own circle. The controls would only push it out of its place.
+            .onChange(of: player.waits) { if mode != .video || !alone { wake() } }
             .onReceive(NotificationCenter.default.publisher(for: NSMenu.didSendActionNotification)) { _ in wake() }
             .task(id: player.isPlaying) {   // the short pause between two songs does not bring the controls back
                 if player.isPlaying { if !alone { wake() } } else {
                     try? await Task.sleep(for: .seconds(1.5))
-                    if !Task.isCancelled { wake() }
+                    if !Task.isCancelled, !player.clipLate { wake() }
                 }
             }
             .onChange(of: mode) {
