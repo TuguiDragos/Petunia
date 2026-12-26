@@ -6,8 +6,8 @@ import SwiftUI
 struct Deck: NSViewRepresentable {
     let items: [CatalogItem]
     let start: Int
-    /// New covers show up where the old ones were, instead of opening again.
-    let calm: Bool
+    /// How far open the covers are when they show up: in a pile at 0, in their places at 1.
+    let spread: Double
     /// The middle cover is flying to the screen of the song.
     let lifted: Bool
     /// It comes back by itself, so it does not fade in.
@@ -18,7 +18,7 @@ struct Deck: NSViewRepresentable {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.covered) private var covered
 
-    func makeNSView(context: Context) -> DeckView { DeckView(items: items, start: start, calm: calm) }
+    func makeNSView(context: Context) -> DeckView { DeckView(items: items, start: start, spread: spread) }
 
     func updateNSView(_ view: DeckView, context: Context) {
         view.onShown = onShown
@@ -42,6 +42,7 @@ final class DeckView: NSView {
     private var motion: DeckMotion
     /// From 0, all covers in a pile, to 1, fully open.
     private var opening: DeckMotion?
+    private let spread: Double
     private var shown: Int
     private var chosen = false
     private var drag: Tracking?
@@ -49,9 +50,9 @@ final class DeckView: NSView {
     private var scrollEnd: Task<Void, Never>?
     private var link: CADisplayLink?
 
-    init(items: [CatalogItem], start: Int, calm: Bool) {
+    init(items: [CatalogItem], start: Int, spread: Double) {
         self.items = items
-        opening = calm ? .still(at: 1) : nil
+        (self.spread, opening) = (max(spread, 0.03), spread == 1 ? .still(at: 1) : nil)
         motion = .still(at: Double(start))
         shown = start
         super.init(frame: .zero)
@@ -272,7 +273,7 @@ final class DeckView: NSView {
     private func show(at time: Double = CACurrentMediaTime()) {
         guard window != nil, bounds.width > 0, !items.isEmpty else { return }
         if opening == nil {
-            opening = reduceMotion ? .still(at: 1) : DeckMotion(target: 1, offset: -0.97, speed: 0, start: time, stiffness: 7.5)
+            opening = reduceMotion ? .still(at: 1) : DeckMotion(target: 1, offset: spread - 1, speed: 0, start: time, stiffness: 7.5)
             run()
         }
         let at = motion.position(at: time), spread = opening?.position(at: time) ?? 1, layout = DeckLayout(side: side)

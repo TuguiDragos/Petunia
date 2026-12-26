@@ -8,7 +8,8 @@ struct DiscoverView: View {
     @State private var focused: Int?
     @State private var palette = Palette.idle
     @State private var slow = false
-    @State private var calm = false
+    @State private var spread = 0.0   // the first covers open from a pile
+    @State private var way = 0.0   // on which side the next shelf is
     @State private var names = NamesOpen.none
     @Environment(\.coverFlying) private var flying
     @Environment(\.docked) private var docked
@@ -51,8 +52,10 @@ struct DiscoverView: View {
         }
         .task(id: picked) {
             guard picked != shelfID, let s = player.shelves.first(where: { $0.id == picked }) else { return }
+            way = picked > shelfID ? 1 : -1   // before the change, or the old covers would not know where to go
+            try? await Task.sleep(for: .milliseconds(16))
             await covers(of: s, within: .seconds(1))
-            if !Task.isCancelled { withAnimation(.smooth) { shelfID = picked; focused = nil; calm = false } }
+            if !Task.isCancelled { withAnimation(.smooth) { shelfID = picked; focused = nil; spread = 0.7 } }
         }
     }
 
@@ -64,13 +67,14 @@ struct DiscoverView: View {
         let before = covers(in: player.shelves)
         withAnimation(.smooth) {
             player.renew()
-            if covers(in: player.shelves) != before { (picked, shelfID, focused, calm) = (0, 0, nil, true) }
+            if covers(in: player.shelves) != before { (picked, shelfID, focused, spread, way) = (0, 0, nil, 1, 0) }
         }
     }
 
+    private func front(of shelf: CatalogSection) -> [String] { shelf.items.indices.filter { abs($0 - shelf.items.count / 2) <= 2 }.map { shelf.items[$0].art } }
     /// So the deck does not open on empty cards. It never waits long.
     private func covers(of shelf: CatalogSection, within limit: Duration) async {
-        let front = shelf.items.indices.filter { abs($0 - shelf.items.count / 2) <= 2 }.map { shelf.items[$0].art }
+        let front = front(of: shelf)
         for a in front { Task { await ImageLoader.load(a, .large) } }
         let end = ContinuousClock.now + limit
         while ContinuousClock.now < end, !Task.isCancelled, !front.allSatisfy({ ImageLoader.ready($0, .large) != nil }) { try? await Task.sleep(for: .milliseconds(40)) }
@@ -90,18 +94,20 @@ struct DiscoverView: View {
         let shelf = player.opened ? shelf : nil, items = shelf?.items ?? []
         let item = items.first { $0.id == focused } ?? (items.isEmpty ? nil : items[items.count / 2])
         return VStack(spacing: 0) {
-            ShelfNames(shelves: player.shelves, picked: picked, names: names, more: player.moreShelves, taken: player.queueOpen ? Dock.queue : 0, margin: margin) { picked = $0 }
+            ShelfNames(shelves: player.shelves, picked: picked, names: names, more: player.moreShelves, taken: player.queueOpen ? Dock.queue : 0, margin: margin) { id in
+                if let s = player.shelves.first(where: { $0.id == id }) { for a in front(of: s) { Task { await ImageLoader.load(a, .large) } } }
+            } pick: { picked = $0 }
                 .padding(.top, 72).allowsHitTesting(names == .all)
             Spacer(minLength: 10)
             VStack(spacing: 0) {
                 ZStack {
                     if let shelf {
                         // A cover that is flying is hidden here, so it is seen only once.
-                        Deck(items: items, start: items.count / 2, calm: calm, lifted: flying && (player.carded || !player.mode.isStage) && item?.art == player.artURL, lands: player.carded, beside: player.queueOpen) { i in if items.indices.contains(i) { focused = items[i].id } } onChosen: { i in
+                        Deck(items: items, start: items.count / 2, spread: spread, lifted: flying && (player.carded || !player.mode.isStage) && item?.art == player.artURL, lands: player.carded, beside: player.queueOpen) { i in if items.indices.contains(i) { focused = items[i].id } } onChosen: { i in
                             let item = items[i]   // songs have no page of their own
                             item.open.isEmpty ? player.launch(item, palette) : player.open(item)
                         }
-                        .id(shelf.items.map(\.art)).transition(.after)
+                        .id(shelf.items.map(\.art)).transition(.shelf(way))
                         GeometryReader { g in
                             let side = DeckView.side(g.size.height)
                             Color.clear.frame(width: side, height: side).coverSpot(.deck, radius: DeckView.corner(side)).position(x: g.size.width / 2, y: g.size.height / 2)
@@ -130,5 +136,13 @@ struct DiscoverView: View {
             let p = await Palette.of(i)
             if !Task.isCancelled { withAnimation(.smooth(duration: 0.8)) { palette = p } }
         }
+    }
+}
+
+private extension AnyTransition {
+    /// The covers of another shelf come from its side while the old ones leave to the other, so there is no empty moment between them.
+    static func shelf(_ way: Double) -> AnyTransition {
+        let far = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 90 * way
+        return .asymmetric(insertion: .opacity.combined(with: .offset(x: far)).animation(.smooth(duration: 0.42)), removal: .opacity.combined(with: .offset(x: -far)).animation(.smooth(duration: 0.26)))
     }
 }

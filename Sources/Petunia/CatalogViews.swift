@@ -192,6 +192,7 @@ struct ShelfNames: View {
     let shelves: [CatalogSection], picked: Int, names: NamesOpen
     let more: Bool   // more names are coming
     let taken: CGFloat, margin: CGFloat   // the space for Up Next, and the space at the sides
+    let near: (Int) -> Void   // the mouse is over a name
     let pick: (Int) -> Void
     @State private var room = 0.0
     @State private var places: [Int: CGRect] = [:]
@@ -214,7 +215,7 @@ struct ShelfNames: View {
             ForEach(Array(shelves.enumerated()), id: \.element.id) { n, s in
                 let fits = shown.contains(n)
                 Button { pick(s.id); bring(n) } label: { Name(title: s.title).foregroundStyle(.white).modifier(Glow()) }
-                    .buttonStyle(PressStyle()).accessibilityAddTraits(s.id == picked ? .isSelected : [])
+                    .buttonStyle(PressStyle()).accessibilityAddTraits(s.id == picked ? .isSelected : []).onHover { if $0, s.id != picked { near(s.id) } }
                     .modifier(Fan(names: names, first: first, way: middle - first.midX)).placed(s.id)
                     .animation(.fits) { $0.opacity(fits ? 1 : 0) }.allowsHitTesting(fits).accessibilityHidden(!fits)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Fan.row)) } action: { places[n] = $0 }
