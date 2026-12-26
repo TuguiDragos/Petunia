@@ -55,7 +55,7 @@ struct SavePanel: View {
                 .scrollIndicators(.never)
             }
         } else {
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            Ring(size: 26).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
