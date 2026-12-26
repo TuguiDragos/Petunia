@@ -1,4 +1,5 @@
 import AppKit
+import JavaScriptCore
 import simd
 import Testing
 @testable import Petunia
@@ -61,6 +62,13 @@ func onlyYouTubeAndGoogleStay(_ url: String, _ stays: Bool) { #expect(Navigation
     #expect(p.sections[0].items[0].tint == nil && p.sections[0].items[1].tint != nil)
 }
 
+/// One mistake in it would stop everything the page does for Petunia.
+@Test func theScriptOfThePageHasNoMistakes() {
+    let c = JSContext()!
+    c.setObject(Bridge.script, forKeyedSubscript: "script" as NSString)
+    c.evaluateScript("new Function(script)")
+    #expect(c.exception == nil, "\(c.exception?.toString() ?? "")")
+}
 @MainActor @Test func videoOnlyAppearsWithAClip() {
     let p = player()
     #expect(!p.modes.contains(.video))
@@ -525,6 +533,16 @@ private func sheet(_ at: (Int) -> Int) -> Data {
     at(82); p.seek(0); at(0.2); #expect(p.lap == first)
     at(90); at(0.1); #expect(p.lap == first + 1)
     at(0.3, "Two"); #expect(p.lap == first + 2)
+}
+
+@MainActor @Test func theBarKeepsItsLengthWhileAClipLoadsAgain() {
+    let p = player()
+    var s = PageState(title: "One", artist: "A", time: 90, duration: 240, paused: false)
+    p.receive(s); let lap = p.lap
+    (s.time, s.duration, s.rate) = (90, 0, 0); p.receive(s)
+    #expect(p.duration == 240 && p.position == 90 && p.lap == lap)
+    (s.title, s.time) = ("Two", 0); p.receive(s)
+    #expect(p.duration == 0 && p.lap == lap + 1)   // nobody knows the length of this one yet
 }
 
 @MainActor @Test func upNextWaitsForTheWholeList() async {

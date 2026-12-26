@@ -578,7 +578,7 @@ struct PageBody: View {
                 }
             }
         } else if entry.loading {
-            ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity).besideQueue(player.queueOpen)
+            Ring().frame(maxWidth: .infinity, maxHeight: .infinity).besideQueue(player.queueOpen)
         } else {
             VStack(spacing: 12) {
                 Text("YouTube Music is not responding").font(.title2.bold())

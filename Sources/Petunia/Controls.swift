@@ -96,7 +96,7 @@ struct PositionBar: View {
             ZStack(alignment: .leading) {
                 Rectangle().fill(.black.opacity(overClip ? 0.4 : 0))
                 Rectangle().fill(.white.opacity(overClip ? 0.36 : 0.2))
-                Played(part: min(player.shownPosition / end, 1), tint: tint).turns(with: player.lap)
+                Played(part: player.duration > 0 ? min(player.shownPosition / player.duration, 1) : 0, tint: tint).turns(with: player.lap)
             }
             .clipShape(.capsule).frame(height: active ? 10 : 6).frame(maxHeight: .infinity).contentShape(.rect)
             // It breathes while the song waits for its sound.

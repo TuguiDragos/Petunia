@@ -497,7 +497,7 @@ private struct RoundButton: View {
 struct PickSong: View {
     @Environment(Player.self) private var player
     var body: some View {
-        if player.starting { ProgressView().controlSize(.large) } else { choose }
+        if player.starting { Ring().transition(.ring) } else { choose }
     }
     private var choose: some View {
         VStack(spacing: 14) {
@@ -616,7 +616,8 @@ struct VideoStage: View {
             Button { player.toggle() } label: { Color.clear.contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel(player.isPlaying ? "Pause" : "Play")
                 .overlay(alignment: .bottomLeading) {
                     VStack(alignment: .leading, spacing: 10) {
-                        if let line { LiveLine(line: line, size: 32).frame(maxWidth: wide, alignment: .leading).scaleEffect(full ? 1.25 : 1, anchor: .bottomLeading).transition(.opacity) }
+                        ZStack(alignment: .bottomLeading) { if let line { LiveLine(line: line, size: 32).frame(maxWidth: wide, alignment: .leading).id(line.start).transition(.after) } }
+                            .scaleEffect(full ? 1.25 : 1, anchor: .bottomLeading).animation(.smooth(duration: 0.3), value: line?.start)
                         if !alone {
                             VStack(alignment: .leading, spacing: 1) {
                                 Glide(Text(player.title).font(.title3.weight(.semibold))).dissolves(into: player.title)
@@ -625,11 +626,11 @@ struct VideoStage: View {
                             .frame(maxWidth: wide, alignment: .leading).transition(.around)
                         }
                     }
-                    .standsOut()
+                    .standsOut().opacity(player.sharpens && player.clipLate ? 0 : 1)   // the words leave with the picture and come back with it
                     .padding(.horizontal, side).padding(.bottom, lift)
                     .allowsHitTesting(false)
                 }
-                .overlay { if player.clipLate { ProgressView().controlSize(.large).tint(.white).transition(.opacity).allowsHitTesting(false) } }
+                .overlay { if player.clipLate { Ring().transition(.ring) } }
                 .frame(width: r.width, height: r.height).clipShape(.rect(cornerRadius: full ? 0 : ClipFrame.corner)).geometryGroup().position(x: r.midX, y: r.midY)
                 .background { Color.clear.frame(width: clip.width, height: clip.height).coverSpot(.clip, radius: full ? 0 : ClipFrame.corner).position(x: clip.midX, y: clip.midY) }
         }

@@ -32,6 +32,8 @@ func clock(_ seconds: Double) -> String {
     /// The last picture before an ad starts or ends.
     @ObservationIgnored private(set) var still: NSImage?
     private(set) var clipLate = false
+    /// The same clip is loading again, in another quality.
+    private(set) var sharpens = false
     /// Goes up when the clip is back in its place after an ad.
     private(set) var clipReturns = 0
     private(set) var reloads = 0
@@ -267,9 +269,13 @@ func clock(_ seconds: Double) -> String {
     func leaveCard() { if carded { withAnimation(.spring(duration: 0.55, bounce: 0.22)) { carded = false } } }
     private func clipLeaves() {
         slow?.cancel()
-        slow = Task { try? await Task.sleep(for: .seconds(0.9)); if !Task.isCancelled, mode == .video { withAnimation(.smooth(duration: 0.3)) { clipLate = true } } }
+        slow = Task {
+            try? await Task.sleep(for: .seconds(0.9))
+            guard !Task.isCancelled, mode == .video else { return }
+            if pictured, anchor.rate > 0, coming == nil { sharpens = false } else { withAnimation(.smooth(duration: 0.3)) { clipLate = true } }
+        }
     }
-    private func clipMoves() { slow?.cancel(); if clipLate { withAnimation(.smooth(duration: 0.3)) { clipLate = false } } }
+    private func clipMoves() { slow?.cancel(); if clipLate || sharpens { withAnimation(.smooth(duration: 0.3)) { (clipLate, sharpens) = (false, false) } } }
 
     func receive(_ incoming: PageState) {
         guard !stale else { return }
@@ -313,6 +319,7 @@ func clock(_ seconds: Double) -> String {
         if s.origin.count == 2 { origin = s.origin }
         if s.aspect > 0, !s.ad, abs(videoAspect - s.aspect) > 0.01 { withAnimation(.smooth) { videoAspect = s.aspect } }
         if abs(volume - s.volume) > 0.005 { volume = s.volume }
+        if s.duration == 0, s.title + "\n" + s.artist == trackKey { s.duration = duration }   // while a clip loads again, its length is not known
         // The length changes together with the time, or the bar would show the wrong place for a moment.
         if duration != s.duration { duration = s.duration }
         if !s.ad, s.time < 1.5, elapsed > 3, s.title + "\n" + s.artist == trackKey { lap += 1 }
@@ -496,7 +503,7 @@ func clock(_ seconds: Double) -> String {
     /// The card of the ad moves with the screen and shows again once its picture is there.
     func placeAd() { adPlaced = false; engine?.send("place") }
     func clearAd() { engine?.send("cleared") }
-    func pickQuality(_ lines: Int) { pickedLines = lines; askQuality() }
+    func pickQuality(_ lines: Int) { pickedLines = lines; if mode == .video, hasTrack, !isAd { sharpens = true; clipLeaves() }; askQuality() }
     /// 0 is Auto. 1 is the lowest, for when the clip is never on screen.
     private func askQuality() { engine?.send("quality", preferences.video ? pickedLines : 1) }
     func light(_ on: Bool) { lit = on; engine?.send("light", on) }

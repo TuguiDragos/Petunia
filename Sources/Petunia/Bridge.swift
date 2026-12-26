@@ -131,19 +131,36 @@ enum Bridge {
         const x = shot.getContext('2d');
         x.fillRect(0, 0, shot.width, shot.height); x.globalAlpha = 0.3; x.drawImage(parting, 0, 0); x.globalAlpha = 1;
       };
+      const song = () => api()?.getVideoData?.()?.video_id;
+      const visible = v => videoMode && !isAd() && v?.videoWidth && v.readyState > 1;
+      const cover = (transition, opacity, transform = 'none') => {
+        Object.assign(parting.style, { transition: 'none', opacity: '1', transform: 'none' });
+        Object.assign(farewell.style, { transition: 'none', opacity: '1' });
+        document.body.append(farewell); parting.getBoundingClientRect();
+        Object.assign(parting.style, { transition, opacity, transform });
+      };
       const stay = way => {
-        const v = video(), song = () => api()?.getVideoData?.()?.video_id;
-        if (!videoMode || isAd() || !v?.videoWidth || v.readyState < 2) return;
+        const v = video(), from = song(), at = v?.currentTime;
+        if (!visible(v)) return;
         if (!staying) {   // after a second press, the first picture is still the right one
           paint(parting, v, Math.min(v.videoWidth, 1920));
-          Object.assign(parting.style, { transition: 'none', opacity: '1', transform: 'none' });
-          Object.assign(farewell.style, { transition: 'none', opacity: '1' });
-          document.body.append(farewell); parting.getBoundingClientRect();
-          Object.assign(parting.style, { transition: 'transform .7s cubic-bezier(.2,.8,.2,1), opacity .5s ease', opacity: '0.3', transform: `translateX(${-3 * way}%) scale(1.07)` });
+          cover('transform .7s cubic-bezier(.2,.8,.2,1), opacity .5s ease', '0.3', `translateX(${-3 * way}%) scale(1.07)`);
         }
-        const from = song(), at = v.currentTime, since = performance.now();
-        const wait = () => {
-          const w = video(), t = w?.currentTime ?? 0, moves = w?.readyState > 2 && t > 0.05 && (song() !== from || t < at - 1) && (w.videoWidth || !paired() && !hasClip()), ends = isAd() || !videoMode;
+        leave(t => song() !== from || t < at - 1);
+      };
+      // The same clip loads again, for another quality. Its last picture stays, and gets darker only if this takes long.
+      const linger = () => {
+        const v = video();
+        if (staying || !visible(v)) return;
+        paint(parting, v, Math.min(v.videoWidth, 1920));
+        const empty = () => { if (!staying) { cover('opacity .5s ease .4s', '0.45'); leave(() => true); } };
+        document.addEventListener('emptied', empty, { once: true, capture: true });
+        setTimeout(() => document.removeEventListener('emptied', empty, true), 1500);
+      };
+      // The picture leaves when the new one moves.
+      const leave = comes => {
+        const since = performance.now(), wait = () => {
+          const w = video(), t = w?.currentTime ?? 0, moves = w?.readyState > 2 && t > 0.05 && comes(t) && (w.videoWidth || !paired() && !hasClip()), ends = isAd() || !videoMode;
           if (!ends && !moves && performance.now() - since < 8000) { staying = requestAnimationFrame(wait); return; }
           staying = 0; post({ kind: 'moves' });
           if (ends) return farewell.remove();
@@ -281,6 +298,7 @@ enum Bridge {
         const least = wanted === AUTO && LINES[now] <= LINES[best] ? levels.at(-1) : best;
         if (asked === least + best && (least !== best || now === best || performance.now() - askedAt < 4000)) return;   // sometimes it ignores one
         asked = least + best; askedAt = performance.now();
+        if (video().currentTime > 1) { moment(video()); linger(); }
         a.setPlaybackQualityRange?.(least, best);
       };
       // A sheet with a hundred small frames of the clip.
@@ -308,6 +326,14 @@ enum Bridge {
         const all = queued(), i = all.findIndex(e => e.hasAttribute('selected'));
         if (i >= 0 && !(step > 0 && repeating() === 'ONE' && video()?.ended)) tell(all[i + step]?.data);
       };
+      // When YouTube loads the same clip again, for another quality, it says 0 for a moment. The last place is kept.
+      let reached = { id: '', at: 0 };
+      const forget = () => { reached = { id: '', at: 0 }; };
+      const moment = v => {
+        const id = song(), at = v.currentTime || 0, again = !isAd() && reached.at > 1.5 && (trying ? !steady : id === reached.id && v.readyState < 3 && at < 1);
+        if (!again) reached = { id: isAd() ? '' : id, at };
+        return reached.at;
+      };
       const send = () => {
         const v = video(), m = ms.metadata, ad = isAd(), sounds = v?.readyState > 2 && !v.seeking;   // without data, the sound stands still
         if (api() && api() !== watched) { watched = api(); watcher.disconnect(); watcher.observe(watched, { attributeFilter: ['class'] }); }
@@ -319,7 +345,7 @@ enum Bridge {
         const art = m.artwork?.[m.artwork.length - 1]?.src ?? '';
         post({
           kind: 'state', title: m.title, artist: m.artist, art,
-          time: v.currentTime || 0, duration: isFinite(v.duration) ? v.duration : ad ? 0 : length(m.title), rate: sounds ? v.playbackRate : 0,
+          time: moment(v), duration: isFinite(v.duration) ? v.duration : ad ? 0 : length(m.title), rate: sounds ? v.playbackRate : 0,
           next: ad ? upNext() : null, paused: v.paused, ad, volume: (api()?.getVolume?.() ?? 100) / 100,
           liked: likeBox()?.getAttribute('like-status') === 'LIKE',
           repeat: repeating(),
@@ -331,10 +357,10 @@ enum Bridge {
       };
       for (const e of ['play', 'playing', 'pause', 'seeked', 'durationchange', 'volumechange', 'ratechange', 'waiting', 'ended'])
         document.addEventListener(e, send, true);
-      document.addEventListener('ended', () => { announce(1); stay(1); }, true);
+      document.addEventListener('ended', () => { forget(); announce(1); stay(1); }, true);
       let last = 0;
       for (const e of ['loadedmetadata', 'canplay', 'playing']) document.addEventListener(e, sharpen, true);
-      document.addEventListener('timeupdate', () => { const n = performance.now(); if (n - last > 900) { last = n; send(); } }, true);
+      document.addEventListener('timeupdate', () => { const n = performance.now(), v = video(); if (v) moment(v); if (n - last > 900) { last = n; send(); } }, true);
 
       const sleep = ms => new Promise(r => setTimeout(r, ms));
       const text = r => (r?.simpleText ?? (r?.runs ?? []).map(x => x.text).join('')).trim();
@@ -543,7 +569,7 @@ enum Bridge {
       };
       // Another song has to play. Sometimes the page changes it and stays silent.
       const insist = () => {
-        const since = performance.now(), song = () => api()?.getVideoData?.()?.video_id, was = song();
+        const since = performance.now(), was = song();
         setTimeout(() => { if (video()?.paused && song() !== was && !isAd() && rested < since) commands.play(); }, 2500);
       };
 
@@ -554,9 +580,9 @@ enum Bridge {
         covers: endpoint => { const i = lane++ % lanes.length; return lanes[i] = lanes[i].then(() => coversOf(endpoint)).catch(() => []); },
         play: () => handlers.play ? handlers.play() : video()?.play(),
         pause: () => { rested = performance.now(); handlers.pause ? handlers.pause() : video()?.pause(); },
-        next: () => { announce(1); stay(1); insist(); handlers.nexttrack?.({ action: 'nexttrack' }); },
-        previous: () => { if (video()?.currentTime < 2.5) announce(-1); stay(-1); insist(); handlers.previoustrack?.({ action: 'previoustrack' }); },   // later than this, it only goes back to the start of the song
-        seek: t => { if (isAd()) return; jump = { to: t, id: api()?.getVideoData?.()?.video_id }; handlers.seekto ? handlers.seekto({ action: 'seekto', seekTime: t }) : (video().currentTime = t); },
+        next: () => { forget(); announce(1); stay(1); insist(); handlers.nexttrack?.({ action: 'nexttrack' }); },
+        previous: () => { if (video()?.currentTime < 2.5) announce(-1); forget(); stay(-1); insist(); handlers.previoustrack?.({ action: 'previoustrack' }); },   // later than this, it only goes back to the start of the song
+        seek: t => { if (isAd()) return; forget(); jump = { to: t, id: api()?.getVideoData?.()?.video_id }; handlers.seekto ? handlers.seekto({ action: 'seekto', seekTime: t }) : (video().currentTime = t); },
         volume: x => { api()?.setVolume ? api().setVolume(Math.round(x * 100)) : (video().volume = x); },
         like: () => { $('button', likeBox() ?? undefined)?.click(); setTimeout(send, 600); },
         shuffle: () => control('shuffle', 'Shuffle')?.click(),
@@ -575,8 +601,8 @@ enum Bridge {
         visit: (id, endpoint) => visit(endpoint).then(page => post({ kind: 'page', id, page }), () => post({ kind: 'page', id })),
         more: (id, next) => rest(next).then(r => post({ kind: 'more', id, ...readRest(r) }), () => post({ kind: 'more', id })),
         start: async endpoint => {
-          const e = JSON.parse(endpoint), w = e.watchEndpoint ?? e.watchPlaylistEndpoint, before = location.href, song = () => api()?.getVideoData?.()?.video_id, was = song(), at = video()?.currentTime ?? 0;
-          stay(0); go(e);
+          const e = JSON.parse(endpoint), w = e.watchEndpoint ?? e.watchPlaylistEndpoint, before = location.href, was = song(), at = video()?.currentTime ?? 0;
+          forget(); stay(0); go(e);
           await sleep(5000);
           // If nothing changed, opens the song at its normal address.
           if (w && location.href === before && song() === was && was !== w.videoId && (video()?.currentTime ?? 0) >= at) {
@@ -590,7 +616,7 @@ enum Bridge {
         light: on => { lit = on; if (on) { seen = 0; follow(); } },
         cleared: () => { cleared(); settle(); },
         quality: lines => { wanted = lines; since = Date.now(); prefer(); sharpen(); setTimeout(send, 400); },
-        playQueue: i => { const e = queued()[i]; tell(e?.data); stay(0); ($('ytmusic-play-button-renderer', e) ?? $('.play-button', e))?.click(); },
+        playQueue: i => { const e = queued()[i]; forget(); tell(e?.data); stay(0); ($('ytmusic-play-button-renderer', e) ?? $('.play-button', e))?.click(); },
         mode: m => {
           videoMode = m === 'video'; look(isAd()); prefer(); sharpen();
           const t = $('ytmusic-av-toggle'); if (videoMode && t && !t.hasAttribute('toggle-disabled')) $('.video-button', t)?.click();
@@ -615,8 +641,8 @@ enum Bridge {
         html.petunia-video ytmusic-player video { width: 100% !important; height: 100% !important; left: 0 !important; top: 0 !important; object-fit: contain !important; }
         html.petunia-video:not(.petunia-ad) ytmusic-player video { width: var(--clip-w, 100%) !important; height: var(--clip-h, 100%) !important; left: var(--clip-x, 0) !important; top: var(--clip-y, 0) !important; object-fit: fill !important; }
         html.petunia-video:not(.petunia-ad) ytmusic-player, html.petunia-video:not(.petunia-ad) ytmusic-player :is(#song-video, #movie_player, .html5-video-container) { background: none !important; }
-        /* What a channel lays over its own clip: suggestions, its badge, the end screen. Never during an ad. */
-        html.petunia-video:not(.petunia-ad) #movie_player :is(.ytp-chrome-top, .ytp-chrome-bottom, .ytp-gradient-top, .ytp-gradient-bottom, .ytp-cards-teaser, .ytp-cards-button, .ytp-ce-element, .ytp-overlays-container, .iv-branding, .branding-img-container) { display: none !important; }
+        /* What lies over a clip: suggestions, the badge of the channel, the end screen, the circle that Petunia has too. Never during an ad. */
+        html.petunia-video:not(.petunia-ad) #movie_player :is(.ytp-chrome-top, .ytp-chrome-bottom, .ytp-gradient-top, .ytp-gradient-bottom, .ytp-cards-teaser, .ytp-cards-button, .ytp-ce-element, .ytp-overlays-container, .ytp-spinner, .iv-branding, .branding-img-container) { display: none !important; }
         /* Ads: below the video the card has a 74 px strip for Sponsored and Skip. Nothing is hidden or covered. */
         html.petunia-ad ytmusic-player { border-radius: 20px !important; overflow: hidden !important; background: rgb(22 23 28) !important; }
         html.petunia-ad ytmusic-player video { height: calc(100% - 74px) !important; background: #000; }`;
