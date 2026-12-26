@@ -589,6 +589,32 @@ private func frames(_ picture: CGRect, title: Bool = false, line: Bool = false) 
     p.receive(s)
     #expect(p.artURL == "another picture")
 }
+@MainActor @Test func aSongPickedFromAListShowsAtOnce() {
+    let p = player()
+    p.receive(PageState(title: "Old", artist: "A", time: 50, duration: 100, paused: false))
+    var row = CatalogItem(id: 0, title: "New"); (row.subtitle, row.artist, row.art, row.video, row.play) = ("Song • B & C • 3:20", "B & C", "cover", "new", "endpoint")
+    p.start(row)
+    #expect(p.title == "New" && p.artist == "B & C" && p.artURL == "cover" && p.current == "new" && p.elapsed == 0)
+    var album = CatalogItem(id: 1, title: "Album"); album.open = "page"
+    p.open(album); p.top?.page = CatalogPage(header: .init(title: "Album", art: "album", by: "D"))
+    (row.title, row.subtitle, row.artist, row.art, row.video) = ("Third", "2M plays", "", "", "third")   // the rows of an album do not say these
+    p.start(row)
+    #expect(p.title == "Third" && p.artist == "D" && p.artURL == "album")
+    (row.title, row.open) = ("A playlist", "page")   // not a song, so its name waits for the first one
+    p.start(row)
+    #expect(p.title == "Third")
+}
+@MainActor @Test func aSongPickedDuringAnAdIsNamedToo() {
+    let p = player()
+    var ad = PageState(title: "Shoes", artist: "", time: 3, duration: 15, paused: false); (ad.ad, ad.next) = (true, .init(title: "Old", artist: "A", art: ""))
+    p.receive(ad)
+    #expect(p.title == "Old")
+    var row = CatalogItem(id: 0, title: "New"); (row.artist, row.video, row.play) = ("B", "new", "endpoint")
+    p.start(row); p.receive(ad)
+    #expect(p.isAd && p.title == "New" && p.artist == "B")
+    p.receive(PageState(title: "New", artist: "B", time: 0.2, duration: 200, paused: false))
+    #expect(!p.isAd && p.title == "New" && p.duration == 200)
+}
 @MainActor @Test func aSongFromDiscoverStaysOnItsCard() {
     let p = player()
     var card = CatalogItem(id: 0, title: "One"); card.subtitle = "A"; card.art = "card"; card.video = "1"; card.play = "endpoint"

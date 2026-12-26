@@ -203,7 +203,8 @@ func clock(_ seconds: Double) -> String {
     /// Shows the name and the cover of the song right away, before the page does. `whole` is false for a mix, which may begin with another song.
     func expect(_ next: PageState.Next, whole: Bool = true) {
         let before = heard ?? PageState()   // the first song has nothing before it and takes longer
-        guard !isAd, !next.title.isEmpty, next.title != before.title || next.artist != before.artist else { return }
+        guard !next.title.isEmpty, next.title != before.title || next.artist != before.artist else { return }
+        if isAd { cut = (before.next?.title ?? "", next); return receive(before) }   // it comes after the ad
         leaveCard()
         coming = (next, whole, before.title, before.artist, .now + (heard == nil ? 12 : 6))
         receive(before)
@@ -215,8 +216,8 @@ func clock(_ seconds: Double) -> String {
         } else {
             if let i = ImageLoader.ready(item.art, .large) { art = .image(i) }
             palette = colors
-            start(item)
-            expect(.init(title: item.title, artist: item.subtitle.components(separatedBy: " • ")[0], art: item.art), whole: !item.video.isEmpty)
+            begin(item)
+            expect(.init(title: item.title, artist: item.artist.isEmpty ? item.subtitle.components(separatedBy: " • ")[0] : item.artist, art: item.art), whole: !item.video.isEmpty)
             if coming == nil { kept = (item.art, videoID, title); artURL = item.art; loadArt(item.art) }
         }
         carded = true
@@ -552,7 +553,14 @@ func clock(_ seconds: Double) -> String {
             if coming != nil { coming = nil; receive(heard ?? PageState()) }
         }
     }
-    func start(_ item: CatalogItem) { start(item.play); if !item.play.isEmpty { mark(item.video) } }
+    private func begin(_ item: CatalogItem) { start(item.play); if !item.play.isEmpty { mark(item.video) } }
+    /// A song shows at once, before YouTube starts it. In an album, its cover and its artist are those of the page.
+    func start(_ item: CatalogItem) {
+        begin(item)
+        guard !item.play.isEmpty, !item.video.isEmpty, item.open.isEmpty else { return }
+        let album = item.art.isEmpty ? top?.header : nil
+        expect(.init(title: item.title, artist: item.artist.isEmpty ? album?.by ?? "" : item.artist, art: album?.art ?? item.art))
+    }
     static let turn = Animation.spring(duration: 0.5, bounce: 0.16)
     /// The song just picked, so that its row answers right away.
     private(set) var picked = ""
@@ -761,6 +769,7 @@ func clock(_ seconds: Double) -> String {
     }
     func playQueue(_ i: CatalogItem) {
         mark(i.video)
+        expect(.init(title: i.title, artist: i.subtitle, art: i.art))
         engine?.send("playQueue", i.id)
         Task { try? await Task.sleep(for: .seconds(1)); refreshQueue() }
     }

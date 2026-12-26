@@ -348,13 +348,18 @@ enum Bridge {
       const isWatch = e => !!(e?.watchEndpoint || e?.watchPlaylistEndpoint);
       const ownOf = o => find(o, 'deletePlaylistEndpoint')[0]?.playlistId ?? '';   // YouTube gives this only for playlists made by the account
       const pageOf = e => e?.browseEndpoint ? link(e) : '';   // some items open dialogs of YouTube, which cannot open here
+      // The names that open the page of an artist, with what is between them. The other words can be the kind, the album or the plays.
+      const artistOf = (...lines) => {
+        const runs = lines.flatMap(l => l?.runs ?? []), is = r => !!r.navigationEndpoint?.browseEndpoint?.browseId?.startsWith('UC'), first = runs.findIndex(is);
+        return first < 0 ? '' : runs.slice(first, runs.findLastIndex(is) + 1).map(r => r.text).join('');
+      };
 
       const readItem = ([kind, d], id) => {
         if (kind === 'musicNavigationButtonRenderer')
           return { id, title: text(d.buttonText), subtitle: '', art: '', open: link(d.clickCommand), color: d.solid?.leftStripeColor ?? 0 };
         if (kind === 'musicTwoRowItemRenderer') {
           const nav = d.navigationEndpoint, play = playOf(d.thumbnailOverlay) ?? (isWatch(nav) ? nav : null);
-          return { id, title: text(d.title), subtitle: text(d.subtitle), art: picture(d.thumbnailRenderer), play: link(play), open: pageOf(nav), own: ownOf(d.menu),
+          return { id, title: text(d.title), subtitle: text(d.subtitle), artist: artistOf(d.subtitle), art: picture(d.thumbnailRenderer), play: link(play), open: pageOf(nav), own: ownOf(d.menu),
             video: nav?.watchEndpoint?.videoId ?? '', round: d.thumbnailRenderer?.musicThumbnailRenderer?.thumbnailCrop === 'MUSIC_THUMBNAIL_CROP_CIRCLE', wide: /16_9/.test(d.aspectRatio ?? '') };
         }
         if (kind === 'lockupViewModel') {
@@ -369,7 +374,7 @@ enum Bridge {
         }
         const cols = (d.flexColumns ?? []).map(c => c.musicResponsiveListItemFlexColumnRenderer?.text);
         const own = cols[0]?.runs?.[0]?.navigationEndpoint, play = playOf(d.overlay) ?? (isWatch(own) ? own : null);
-        return { id, title: text(cols[0]), subtitle: cols.slice(1).map(text).filter(Boolean).join(' • '), art: picture(d.thumbnail), play: link(play),
+        return { id, title: text(cols[0]), subtitle: cols.slice(1).map(text).filter(Boolean).join(' • '), artist: artistOf(...cols.slice(1)), art: picture(d.thumbnail), play: link(play),
           open: pageOf(d.navigationEndpoint), length: text(d.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text), video: d.playlistItemData?.videoId ?? '',
           round: d.thumbnail?.musicThumbnailRenderer?.thumbnailCrop === 'MUSIC_THUMBNAIL_CROP_CIRCLE' };
       };
@@ -419,7 +424,7 @@ enum Bridge {
           const items = inside.map(readItem), first = inside[0]?.[0];
           if (kind === 'musicCardShelfRenderer') {
             const nav = d.onTap ?? d.title?.runs?.[0]?.navigationEndpoint, play = playOf(d.thumbnailOverlay) ?? (isWatch(nav) ? nav : null);
-            add('', 'top', [{ id: 0, title: text(d.title), subtitle: text(d.subtitle), art: picture(d.thumbnail), play: link(play), open: isWatch(nav) ? '' : link(nav) }]);
+            add('', 'top', [{ id: 0, title: text(d.title), subtitle: text(d.subtitle), art: picture(d.thumbnail), play: link(play), open: isWatch(nav) ? '' : link(nav), video: nav?.watchEndpoint?.videoId ?? '', artist: artistOf(d.subtitle) }]);
             add('', 'tracks', items);
           } else {
             const h = d.header?.musicCarouselShelfBasicHeaderRenderer ?? d.header?.gridHeaderRenderer;
@@ -435,7 +440,7 @@ enum Bridge {
         if (!d) return null;
         const button = (d.buttons ?? []).map(b => started(b.musicPlayButtonRenderer)).find(Boolean);
         const artist = kind === 'musicImmersiveHeaderRenderer' || kind === 'musicVisualHeaderRenderer';
-        return { title: text(d.title), subtitle: [text(d.straplineTextOne), text(d.subtitle), text(d.secondSubtitle), text(d.monthlyListenerCount)].filter(Boolean).join(' • '),
+        return { title: text(d.title), by: artist ? text(d.title) : artistOf(d.straplineTextOne), subtitle: [text(d.straplineTextOne), text(d.subtitle), text(d.secondSubtitle), text(d.monthlyListenerCount)].filter(Boolean).join(' • '),
           about: text(d.description?.musicDescriptionShelfRenderer?.description ?? d.description), art: picture(d.foregroundThumbnail) || picture(d.thumbnail), artist, own: ownOf(d),   // the picture of a profile comes before its banner
           play: link(button ?? d.playButton?.buttonRenderer?.navigationEndpoint ?? d.startRadioButton?.buttonRenderer?.navigationEndpoint) };
       };

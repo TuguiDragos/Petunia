@@ -6,7 +6,7 @@ struct CatalogItem: Identifiable, Hashable, Decodable, Sendable {
     var subtitle: String = ""
     var art: String = ""
     var play: String = "", open: String = ""   // links that go back to the page exactly as they came
-    var length: String = "", video: String = ""
+    var length: String = "", video: String = "", artist: String = ""
     /// Set only for playlists this account made and can delete.
     var own: String = ""
     var round = false, wide = false, selected = false
@@ -15,13 +15,13 @@ struct CatalogItem: Identifiable, Hashable, Decodable, Sendable {
     var about: String = ""
     var played: Double = 0
 
-    private enum Keys: String, CodingKey { case id, title, subtitle, art, play, open, length, video, own, round, wide, selected, color, about, played }
+    private enum Keys: String, CodingKey { case id, title, subtitle, art, play, open, length, video, artist, own, round, wide, selected, color, about, played }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: Keys.self)
         func s(_ k: Keys) -> String { (try? c.decodeIfPresent(String.self, forKey: k)) ?? "" }
         func b(_ k: Keys) -> Bool { (try? c.decodeIfPresent(Bool.self, forKey: k)) ?? false }
         id = try c.decode(Int.self, forKey: .id)
-        (title, subtitle, art, play, open, length, video, own) = (s(.title), s(.subtitle), s(.art), s(.play), s(.open), s(.length), s(.video), s(.own))
+        (title, subtitle, art, play, open, length, video, artist, own) = (s(.title), s(.subtitle), s(.art), s(.play), s(.open), s(.length), s(.video), s(.artist), s(.own))
         (round, wide, selected) = (b(.round), b(.wide), b(.selected))
         color = (try? c.decodeIfPresent(Double.self, forKey: .color)) ?? 0
         (about, played) = (s(.about), (try? c.decodeIfPresent(Double.self, forKey: .played)) ?? 0)
@@ -41,7 +41,7 @@ struct CatalogSection: Identifiable, Hashable, Decodable, Sendable {
 }
 
 struct CatalogPage: Hashable, Decodable, Sendable {
-    struct Header: Hashable, Decodable, Sendable { var title = "", subtitle = "", about = "", art = "", play = "", own = ""; var artist = false }
+    struct Header: Hashable, Decodable, Sendable { var title = "", subtitle = "", about = "", art = "", play = "", own = "", by = ""; var artist = false }
     struct Chip: Identifiable, Hashable, Decodable, Sendable { var id: Int; var title: String; var selected: Bool; var open: String }
     struct Sort: Hashable, Decodable, Sendable {
         struct Option: Hashable, Decodable, Sendable { var title: String; var open: String }
