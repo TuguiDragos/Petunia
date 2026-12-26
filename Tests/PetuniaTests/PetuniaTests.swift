@@ -917,3 +917,15 @@ private func captions(_ from: Double, written: Bool = true, _ texts: [String] = 
     #expect(r.map { abs($0.minX - 325) < 10 && abs($0.minY - 45) < 10 && $0.minX >= 325 && abs($0.width - $0.height) < 2 } == true)
     #expect(ImageLoader.cover(in: wide(framed: false)) == nil)
 }
+/// The pictures of older clips have black bars, which would show on a square cover.
+@Test func blackBarsAreCutOffACover() {
+    func picture(_ width: Int, _ height: Int, bars: Bool, gray: Double = 0.5) -> CGImage {
+        let c = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        c.setFillColor(CGColor(gray: gray, alpha: 1)); c.fill(CGRect(x: 0, y: bars ? height / 8 : 0, width: width, height: bars ? height * 3 / 4 : height))
+        return c.makeImage()!
+    }
+    let r = ImageLoader.unbarred(picture(480, 360, bars: true))
+    #expect(r.map { abs($0.width / $0.height - 16.0 / 9) < 0.03 } == true)
+    #expect(ImageLoader.unbarred(picture(480, 360, bars: false)) == nil)   // the clip itself is 4:3
+    #expect(ImageLoader.unbarred(picture(1280, 720, bars: false)) == nil && ImageLoader.unbarred(picture(480, 360, bars: false, gray: 0)) == nil)
+}

@@ -247,7 +247,15 @@ enum ArtSize: Int, Sendable { case row = 160, tile = 240, card = 640, large = 12
         let long = min(Double(size.rawValue) * max(w, h) / min(w, h), max(w, h))
         return CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                                                                kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: long] as CFDictionary)
-            .map { i in shared(size == .large ? cover(in: i).flatMap(i.cropping) ?? i : i) }
+            .map { i in shared((size == .large ? cover(in: i) : nil).flatMap(i.cropping) ?? unbarred(i).flatMap(i.cropping) ?? i) }
+    }
+    /// The pictures of older clips are 4:3, with black bars above and below a wide clip. This finds what is between them.
+    nonisolated static func unbarred(_ image: CGImage) -> CGRect? {
+        guard abs(Double(image.width) / Double(image.height) - 4 / 3) < 0.02 else { return nil }
+        let (w, h) = (64, 48), px = image.gray(w, h)   // each bar is an eighth of the height, so six rows here
+        func black(_ rows: Range<Int>) -> Bool { rows.allSatisfy { y in (0..<w).allSatisfy { px[y * w + $0] < 24 } } }
+        guard black(0..<5), black(43..<48), !black(6..<42) else { return nil }
+        return CGRect(x: 0, y: Double(image.height) / 8, width: Double(image.width), height: Double(image.height) * 0.75).insetBy(dx: 0, dy: 1).integral
     }
     /// Some wide pictures are a square cover over a blurred copy of itself. This finds the cover.
     nonisolated static func cover(in image: CGImage) -> CGRect? {
