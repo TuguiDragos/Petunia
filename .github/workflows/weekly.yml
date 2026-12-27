@@ -1,6 +1,6 @@
 name: Weekly check
 
-# Every Monday: does Petunia still build, and has YouTube Music changed? It uses no account and plays no music.
+# Every Monday: does Petunia still build, has YouTube Music changed, and can people get the latest release? It uses no account and plays no music.
 # While the repository is private, runs cost minutes, so only the ones you start by hand do anything.
 on:
   schedule:
@@ -103,3 +103,5 @@ jobs:
           elif [ "$BUILD" = success ]; then
             bash .github/weekly/issue.sh catalog stopped
           fi
+          bash .github/weekly/release.sh "$RUNNER_TEMP/release.json"
+          bash .github/weekly/issue.sh release "$RUNNER_TEMP/release.json"

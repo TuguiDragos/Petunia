@@ -1,6 +1,6 @@
 #!/bin/bash
 # issue.sh build <success|failure>
-# issue.sh <catalog|play> <report.json, or "stopped" when the check never got to write one>
+# issue.sh <catalog|play|release> <report.json, or "stopped" when the check never got to write one>
 # Keeps one issue for each kind of check: opens it, updates it when the result changes, and closes it when all is well.
 set -euo pipefail
 
