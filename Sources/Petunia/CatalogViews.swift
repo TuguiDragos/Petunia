@@ -185,7 +185,11 @@ struct Chips<T: Identifiable>: View where T.ID: Sendable {
 
 private struct Name: View {
     let title: String
-    var body: some View { Text(title).fontWeight(.medium).lineLimit(1).padding(.horizontal, 14).frame(height: 32) }
+    var body: some View {
+        // The old name leaves before the new one comes, or you would see both at once.
+        Text(title).hidden().overlay { ZStack { Text(title).fixedSize().transition(.asymmetric(insertion: .opacity.animation(.smooth(duration: 0.2).delay(0.22)), removal: .opacity.animation(.smooth(duration: 0.15)))).id(title) } }
+            .fontWeight(.medium).lineLimit(1).padding(.horizontal, 14).frame(height: 32)
+    }
 }
 
 /// The names above the covers in Discover. You only see whole names, in the middle, with an arrow on each side.
