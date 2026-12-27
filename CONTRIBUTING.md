@@ -46,9 +46,11 @@ PETUNIA_WATCH=catalog swift test --filter youTubeMusicStillFits
 ```
 
 Use `play` in place of `catalog` to play a song and its video too, without sound. It also watches the ads, changes the
-quality, shuffles Up Next and goes to the next song. When a change is fine and Petunia can read it, or when Petunia reads
-something new, use `learn`. It looks six times and writes down in `youtube.json` what is there now, and the check goes by
-that.
+quality, shuffles Up Next and goes to the next song. Only a Mac at home can do this part, because YouTube asks the
+computers of GitHub to sign in first.
+
+When a change is fine and Petunia can read it, or when Petunia reads something new, use `learn`. It looks six times and
+writes down in `youtube.json` what is there now, and the check goes by that.
 
 ## Send your change
 

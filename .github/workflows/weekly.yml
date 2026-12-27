@@ -1,6 +1,7 @@
 name: Weekly check
 
-# Every Monday: does Petunia still build, has YouTube Music changed, and can people get the latest release? It uses no account and plays no music.
+# Every Monday: does Petunia still build, has YouTube Music changed, and can people get the latest release? It uses no account.
+# It plays no music, because YouTube asks the computers of GitHub to sign in first. That was tried on eight of them in December 2026.
 # While the repository is private, runs cost minutes, so only the ones you start by hand do anything.
 on:
   schedule:
