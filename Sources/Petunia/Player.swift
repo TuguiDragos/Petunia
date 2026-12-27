@@ -833,6 +833,7 @@ func clock(_ seconds: Double) -> String {
     private func pageReady() {
         stale = false; ready = true
         askQuality(); light(lit); showClip()
+        if volume < 1 { engine?.send("volume", volume) }   // set while the page was not there
         for w in waiting { engine?.send(w.name, w.a, w.b) }
         waiting = []
     }

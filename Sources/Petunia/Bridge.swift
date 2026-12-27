@@ -406,9 +406,10 @@ enum Bridge {
       };
       for (const e of ['playing', 'seeked']) document.addEventListener(e, starts, true);
       const volume = () => (api()?.getVolume?.() ?? 100) / 100;
+      let loudness = null;   // asked for before there was a player
       const send = () => {
         const v = video(), m = ms.metadata, ad = isAd(), sounds = v?.readyState > 2 && !v.seeking && !stands;   // without data, the sound stands still
-        if (api() && api() !== watched) { watched = api(); watcher.disconnect(); watcher.observe(watched, { attributeFilter: ['class'] }); }
+        if (api() && api() !== watched) { watched = api(); watcher.disconnect(); watcher.observe(watched, { attributeFilter: ['class'] }); if (loudness !== null) commands.volume(loudness); }
         if (ad) look(true);
         follow(); heed();
         if (repeating() === 'ALL') gather();
@@ -703,7 +704,7 @@ enum Bridge {
         next: () => { forget(); announce(1); stay(1); insist(); handlers.nexttrack?.({ action: 'nexttrack' }); },
         previous: () => { if (video()?.currentTime < 2.5) announce(-1); forget(); stay(-1); insist(); handlers.previoustrack?.({ action: 'previoustrack' }); },   // later than this, it only goes back to the start of the song
         seek: t => { if (isAd()) return; forget(); jump = { to: t, id: api()?.getVideoData?.()?.video_id }; handlers.seekto ? handlers.seekto({ action: 'seekto', seekTime: t }) : (video().currentTime = t); },
-        volume: x => { api()?.setVolume ? api().setVolume(Math.round(x * 100)) : (video().volume = x); },
+        volume: x => { loudness = api()?.setVolume ? null : x; if (loudness === null) api().setVolume(Math.round(x * 100)); },
         like: () => { $('button', likeBox() ?? undefined)?.click(); setTimeout(send, 600); },
         shuffle: () => mix(),
         repeat: to => { for (let n = 0; n < 3 && (to ? repeating() !== to : !n); n++) control('repeat', 'Repeat')?.click(); setTimeout(send, 300); },   // each click is the next kind
