@@ -341,7 +341,7 @@ enum Bridge {
         const least = wanted === AUTO && LINES[now] <= LINES[best] ? levels.at(-1) : best;
         if (asked === least + best && (least !== best || now === best || performance.now() - askedAt < 4000)) return;   // sometimes it ignores one
         asked = least + best; askedAt = performance.now();
-        if (video().currentTime > 1) { keep(song(), moment(video())); linger(); }
+        const at = moment(video()); if (at > 1) { keep(song(), at); linger(); }
         api().setPlaybackQualityRange?.(least, best);
       };
       // A sheet with a hundred small frames of the clip.
@@ -368,11 +368,14 @@ enum Bridge {
         if (i >= 0 && !(step > 0 && repeating() === 'ONE' && video()?.ended)) tell(all[i + step]);
       };
       // When YouTube loads the same clip again, for another quality, it says 0 for a moment. The last place is kept.
-      let reached = { id: '', at: 0 };
-      const forget = () => { reached = { id: '', at: 0 }; };
+      let reached = { id: '', at: 0, from: '' };
+      const forget = () => { reached.at = 0; };
       const moment = v => {
-        const id = song(), at = v.currentTime || 0, again = !isAd() && reached.at > 1.5 && (trying ? !steady : id === reached.id && v.readyState < 3 && at < 1);
-        if (!again) reached = { id: isAd() ? '' : id, at };
+        const id = song(), at = v.currentTime || 0, from = v.currentSrc, ad = isAd();
+        const next = !ad && !trying && id && id !== reached.id && !current()?.both.some(d => d.videoId === reached.id);   // not the other version of the same song
+        if (next && from === reached.from && at > 1.5) return 0;   // it has a name already, but this is still the sound of the last one
+        const again = !ad && reached.at > 1.5 && (trying ? !steady : id === reached.id && v.readyState < 3 && at < 1);
+        if (!again) reached = { id: ad ? '' : id, at, from };
         return reached.at;
       };
       const send = () => {
