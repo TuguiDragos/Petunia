@@ -20,6 +20,7 @@ Petunia is free software under the GNU General Public License, version 3. It is 
 
 - [Petunia](https://petunia.tuguidragos.com/): the page of the app, with pictures, measurements and questions
 - [README](https://raw.githubusercontent.com/TuguiDragos/Petunia/main/README.md): what Petunia does, how to install it, privacy, shortcuts and common questions
+- [Changelog](https://raw.githubusercontent.com/TuguiDragos/Petunia/main/CHANGELOG.md): every release, newest first
 - [Contributing](https://raw.githubusercontent.com/TuguiDragos/Petunia/main/CONTRIBUTING.md): how to send a fix
 
 ## Download
