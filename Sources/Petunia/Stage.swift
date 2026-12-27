@@ -48,8 +48,8 @@ enum CoverSpot {
     var x: Double, y: Double, width: Double, height: Double, corner: Double
     func body(content: Content) -> some View {
         let scale = max(width / page.width, height / page.height, 0.001)
-        content.frame(width: page.width, height: page.height).frame(width: max(width / scale, 0), height: max(height / scale, 0))
-            .clipShape(.rect(cornerRadius: corner / scale)).scaleEffect(scale).position(x: x, y: y)
+        content.frame(width: page.width, height: page.height).scaleEffect(scale).frame(width: max(width, 0), height: max(height, 0))
+            .clipShape(.rect(cornerRadius: corner)).position(x: x, y: y)   // on macOS 27, corners cut before the scaling are see-through
     }
 }
 
