@@ -30,26 +30,13 @@ jobs:
           private=$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)
           if [ "$BY_HAND" = true ] || [ "$private" = false ]; then echo "go=true" >> "$GITHUB_OUTPUT"; fi
 
-  # The oldest system Petunia works on, and the newest one.
   build:
-    name: Build and test on ${{ matrix.system }}
+    name: Tests
     needs: start
     if: needs.start.outputs.go == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        system: [macos-26, xcode-27]
-    runs-on: ${{ matrix.system }}
-    timeout-minutes: 30
     permissions:
       contents: read
-    steps:
-      # Pinned to one commit, so nobody can swap it for another version.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: swift --version
-      - run: swift test
+    uses: ./.github/workflows/tests.yml
 
   look:
     name: Look at YouTube Music
@@ -62,6 +49,7 @@ jobs:
     outputs:
       report: ${{ steps.report.outputs.report }}
     steps:
+      # Pinned to one commit, so nobody can swap it for another version.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

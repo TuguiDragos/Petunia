@@ -1,0 +1,36 @@
+name: Tests
+
+# Does Petunia still build, and do its tests pass? After every push that changes the code, for every pull request, and in the weekly check.
+on:
+  push:
+    branches: [main]
+    paths: ["Package.*", "Sources/**", "Tests/**", ".github/workflows/tests.yml"]
+  pull_request:
+    paths: ["Package.*", "Sources/**", "Tests/**", ".github/workflows/tests.yml"]
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A newer change takes the place of one that is still being tested.
+concurrency:
+  group: tests-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The oldest system Petunia works on, and the newest one.
+  test:
+    name: Build and test on ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos-26, xcode-27]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 30
+    steps:
+      # Pinned to one commit, so nobody can swap it for another version.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift --version
+      - run: swift test

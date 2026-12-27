@@ -55,7 +55,8 @@ that.
 1. Keep one pull request to one change.
 2. Say what was wrong and how you fixed it. If it can be seen on the screen, add a picture or a short video from before
    and after.
-3. Make sure that all the tests pass. If a test could have caught the bug, add one.
+3. Make sure that all the tests pass. GitHub runs them too, for every pull request. If a test could have caught the bug,
+   add one.
 4. Keep the code simple. Leave out code that is not used, and write a comment only where it is really needed.
 
 I read every pull request myself and decide what goes in.
