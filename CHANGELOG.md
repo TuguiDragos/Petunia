@@ -26,6 +26,7 @@ Petunia is quicker and calmer. Almost every screen moves better than before.
 ### Fixed
 
 - Petunia could stop answering when you signed out.
+- While the sign in page was open, you could not quit Petunia or install an update.
 - When you had started a single song, Repeat All went back to the first one instead of going on, and Shuffle did nothing. Both now work with everything in Up Next.
 - The cover of the last song could stay on the next one, most of all after an ad.
 - A song you picked right after opening Petunia could load and stay silent.
