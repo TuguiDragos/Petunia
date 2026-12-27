@@ -37,6 +37,7 @@ struct SettingsView: View {
         .confirmationDialog("Sign out of YouTube Music?", isPresented: $confirm) {
             Button("Sign Out", role: .destructive) { player.signOut() }
         } message: { Text("Petunia will delete the YouTube cookies and data it keeps on this Mac. Your Google account stays as it is.") }
+        .dialogPreventsAppTermination(false)
     }
 
     @ViewBuilder private func options(_ preferences: Preferences) -> some View {

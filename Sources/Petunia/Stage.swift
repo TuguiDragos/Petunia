@@ -176,13 +176,14 @@ struct StageView: View {
                 ToolbarItem(placement: .principal) { NavigationBar().offset(y: barless ? -64 : 0).animation(barless ? .smooth(duration: 0.24) : .spring(duration: 0.55, bounce: 0.16).delay(0.05), value: barless) }.sharedBackgroundVisibility(.hidden)
             }
             .toolbarVisibility(barless ? .hidden : .automatic, for: .windowToolbar)
-            // With a page open over the window, you could not quit, and an update would not install.
+            // With something open over the window, you could not quit, and an update would not install.
             .sheet(item: $player.login) { s in LoginSheet(session: s) { player.login = nil }.presentationPreventsAppTermination(false) }
             .sheet(item: $player.saving) { SavePanel(saving: $0).presentationPreventsAppTermination(false) }
             .confirmationDialog("Delete “\(player.deletion?.title ?? "")”?", isPresented: Binding { player.deletion != nil } set: { if !$0 { player.deletion = nil } }, presenting: player.deletion) { d in
                 Button("Delete Playlist", role: .destructive) { player.delete(d) }
             } message: { _ in Text("It will be deleted from your YouTube Music account for good.") }
             .alert("The playlist was not deleted", isPresented: $player.deletionFailed) {} message: { Text("YouTube Music did not accept the change. Check your connection and try again.") }
+            .dialogPreventsAppTermination(false)
             .preferredColorScheme(.dark)
     }
 
