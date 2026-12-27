@@ -89,7 +89,6 @@ struct PositionBar: View {
     let tint: Color
     var overClip = false   // over a clip, the bar must be visible on light and on dark
     @State private var hovering = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         let end = max(player.duration, 1), active = hovering || player.scrub != nil
         GeometryReader { g in
@@ -99,8 +98,6 @@ struct PositionBar: View {
                 Played(part: player.duration > 0 ? min(player.shownPosition / player.duration, 1) : 0, tint: tint).turns(with: player.lap)
             }
             .clipShape(.capsule).frame(height: active ? 10 : 6).frame(maxHeight: .infinity).contentShape(.rect)
-            // It breathes while the song waits for its sound.
-            .opacity(player.waits ? 0.4 : 1).animation(player.waits && !reduceMotion ? .easeInOut(duration: 0.8).repeatForever() : .smooth(duration: 0.3), value: player.waits)
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { player.scrub = min(max(0, $0.location.x / g.size.width), 1) * player.duration }
                 .onEnded { _ in if let t = player.scrub { player.scrub = nil; player.seek(t) } })
