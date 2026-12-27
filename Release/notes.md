@@ -4,6 +4,7 @@ Petunia is quicker and calmer. Almost every screen moves better than before.
 - Discover opens at once with what it showed last time.
 - When you move along the bar, the lyrics scroll to the right line.
 - Shuffle no longer stops the song, and a video goes on from the same second when you change its quality.
+- Repeat All and Shuffle now work with everything in Up Next.
 - Ads come and go smoothly.
 - Petunia no longer stops answering when you sign out, and it uses less memory on a long day.
 
