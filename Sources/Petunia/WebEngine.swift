@@ -199,6 +199,8 @@ enum ArtSize: Int, Sendable { case row = 160, tile = 240, card = 640, large = 12
 /// Covers are kept in memory and on disk, up to 200 MB. Each place asks for the size it needs.
 @MainActor enum ImageLoader {
     private static let cache: NSCache<NSString, NSImage> = { let c = NSCache<NSString, NSImage>(); c.totalCostLimit = 96 << 20; return c }()
+    /// The covers that are still on screen when there is no more room for them above.
+    private static let shown = NSMapTable<NSString, NSImage>.strongToWeakObjects()
     nonisolated private static let session: URLSession = {
         let c = URLSessionConfiguration.default
         c.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 200 << 20, directory: .cachesDirectory.appending(path: "\(Bundle.main.bundleIdentifier ?? "Petunia")/Covers"))
@@ -206,7 +208,7 @@ enum ArtSize: Int, Sendable { case row = 160, tile = 240, card = 640, large = 12
         c.timeoutIntervalForRequest = 15
         return URLSession(configuration: c)
     }()
-    static func clear() { cache.removeAllObjects(); session.configuration.urlCache?.removeAllCachedResponses() }
+    static func clear() { cache.removeAllObjects(); shown.removeAllObjects(); session.configuration.urlCache?.removeAllCachedResponses() }
 
     nonisolated static func candidates(_ address: String, _ size: ArtSize) -> [String] {
         if address.contains("googleusercontent.com") || address.contains("ggpht.com") {
@@ -224,7 +226,10 @@ enum ArtSize: Int, Sendable { case row = 160, tile = 240, card = 640, large = 12
 
     private static func key(_ address: String, _ size: ArtSize) -> String { "\(size.rawValue) \(address)" }
     private static var loading: [String: Task<NSImage?, Never>] = [:]
-    static func ready(_ address: String, _ size: ArtSize) -> NSImage? { address.isEmpty ? nil : cache.object(forKey: key(address, size) as NSString) }
+    static func ready(_ address: String, _ size: ArtSize) -> NSImage? {
+        let key = key(address, size) as NSString
+        return address.isEmpty ? nil : cache.object(forKey: key) ?? shown.object(forKey: key)
+    }
     /// The picture in this size, or the largest copy that is in memory.
     static func nearest(_ address: String, _ size: ArtSize) -> NSImage? { ready(address, size) ?? [.large, .card, .tile, .row].lazy.compactMap { ready(address, $0) }.first }
     @discardableResult static func load(_ address: String, _ size: ArtSize) async -> NSImage? {
@@ -234,7 +239,7 @@ enum ArtSize: Int, Sendable { case row = 160, tile = 240, card = 640, large = 12
         let task = Task { () -> NSImage? in
             guard let data = await data(address, size), let p = await unpacked(data, size) else { return nil }
             let i = NSImage(cgImage: p, size: .zero)
-            cache.setObject(i, forKey: key as NSString, cost: p.bytesPerRow * p.height)
+            cache.setObject(i, forKey: key as NSString, cost: p.bytesPerRow * p.height); shown.setObject(i, forKey: key as NSString)
             return i
         }
         loading[key] = task

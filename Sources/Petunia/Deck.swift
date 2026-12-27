@@ -88,7 +88,7 @@ final class DeckView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        guard let window else {
+        guard window != nil else {
             link?.invalidate(); link = nil; scrollEnd?.cancel()
             return
         }
@@ -343,6 +343,7 @@ private struct Tracking {
     let layer = CALayer()
     private let face = CALayer(), shade = CAGradientLayer()
     private var loading: Task<Void, Never>?
+    private var cover: NSImage?   // keeps it at hand for the song that starts from here
 
     init() {
         layer.shadowColor = .black
@@ -382,7 +383,7 @@ private struct Tracking {
 
     func load(_ item: CatalogItem, scale: Double) {
         face.contentsScale = scale
-        loading = Task { [face] in
+        loading = Task {
             var found = await ImageLoader.load(item.art, .large)
             for _ in 0..<5 where found == nil && !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(4))
@@ -391,7 +392,7 @@ private struct Tracking {
             guard let i = found, !Task.isCancelled else { return }
             let fade = CATransition(); fade.type = .fade; fade.duration = 0.25
             face.add(fade, forKey: "appear")
-            face.contents = i.cgImage(forProposedRect: nil, context: nil, hints: nil)
+            face.contents = i.cgImage(forProposedRect: nil, context: nil, hints: nil); cover = i
         }
     }
     func remove() { loading?.cancel(); layer.removeFromSuperlayer() }

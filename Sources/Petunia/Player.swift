@@ -274,7 +274,7 @@ func clock(_ seconds: Double) -> String {
             if hasTrack, !isAd, item.art == artURL, item.title == title || !item.video.isEmpty && item.video == videoID {
                 if !isPlaying { toggle() }
             } else {
-                if let i = ImageLoader.nearest(item.art, .large) { art = .image(i) }
+                art = ImageLoader.nearest(item.art, .large).map { .image($0) } ?? .empty   // never the cover of the last song
                 palette = colors
                 begin(item)
                 expect(.init(title: item.title, artist: item.artist.isEmpty ? item.subtitle.components(separatedBy: " • ")[0] : item.artist, art: item.art, video: item.video), whole: !item.video.isEmpty)
