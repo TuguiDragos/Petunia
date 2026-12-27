@@ -62,6 +62,10 @@ window, the Dock shows the cover of the song.
 When you just want to listen, leave the mouse still. After two seconds the buttons step aside and only the song stays
 on the screen. Move the mouse and they come back.
 
+https://github.com/user-attachments/assets/f03056dd-8b90-4da6-9772-0a53ce253410
+
+<p align="center"><em>Half a minute with Petunia. The video has no sound.</em></p>
+
 <table>
   <tr valign="top">
     <td colspan="2"><img src="readme-assets/petunia-video.webp" alt="The video of a song in the middle of the window, with its blue and gray spreading softly around it and the player below"><br><strong>Video</strong><br>Watch the video while its colors spread softly around it. Choose the quality you like, up to 4K when the video has it, or let it fill the whole screen.</td>
