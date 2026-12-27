@@ -106,7 +106,7 @@ jobs:
           bash .github/weekly/release.sh "$RUNNER_TEMP/release.json"
           bash .github/weekly/issue.sh release "$RUNNER_TEMP/release.json"
 
-  # The first badge of the README is on a branch of its own. Only this job can write there, and it reads nothing but the result.
+  # Writes the first badge of the README on main. Only this job can write there, and it reads nothing but the result.
   badge:
     name: Badge
     needs: [start, look, tell]

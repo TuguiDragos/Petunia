@@ -1,10 +1,10 @@
 #!/bin/bash
 # badge.sh <report.json> [show]
-# Writes the first badge of the README: does Petunia work, and when was that checked? It is alone on the branch weekly, always in a single
-# commit, so the history of Petunia stays clean. With "show" it only prints it.
+# Writes the first badge of the README: does Petunia work, and when was that checked? It is a small file on main, which shields.io draws.
+# With "show" it only prints it.
 set -euo pipefail
 
-report=$1 repo=${GITHUB_REPOSITORY:-TuguiDragos/Petunia} remote=${BADGE_REMOTE:-https://github.com/${GITHUB_REPOSITORY:-TuguiDragos/Petunia}.git}
+report=$1 repo=${GITHUB_REPOSITORY:-TuguiDragos/Petunia} path=.github/weekly/badge.json
 case $(jq -r .level "$report") in
   unreachable) echo "it could not look, so the last date stays"; exit ;;
   broken) broken=true ;;
@@ -19,14 +19,14 @@ else
 fi
 icon="<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#$color' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='8.8'/><path d='$line'/></svg>"
 
-cd "$(mktemp -d)"
-jq -n --arg word "$word" --arg day "Checked $(LC_ALL=C date '+%B %-d, %Y')" --arg icon "$icon" \
-  '{schemaVersion: 1, label: $word, message: $day, labelColor: "201F1D", color: "3A3733", logoSvg: $icon}' > badge.json
-if [ "${2:-}" = show ]; then cat badge.json; exit; fi
+new=$(jq -n --arg word "$word" --arg day "Checked $(LC_ALL=C date '+%B %-d, %Y')" --arg icon "$icon" \
+  '{schemaVersion: 1, label: $word, message: $day, labelColor: "201F1D", color: "3A3733", logoSvg: $icon}')
+if [ "${2:-}" = show ]; then echo "$new"; exit; fi
 
-git init -q -b weekly
-git add badge.json
-git -c user.name="Petunia weekly check" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" -c commit.gpgsign=false commit -q \
-  -m "$(jq -r '.label + ". " + .message' badge.json)" -m "Co-authored-by: Țugui Dragoș <106971487+TuguiDragos@users.noreply.github.com>"
-git -c credential.helper= -c credential.helper='!gh auth git-credential' push -q --force "$remote" weekly
-echo "the badge says: $(jq -r '.label + ", " + .message' badge.json)"
+says=$(jq -r '.label + ". " + .message' <<< "$new")
+old=$(gh api "repos/$repo/contents/$path?ref=main" 2> /dev/null) || old='{}'   # not there yet
+if [ "$(jq -r '.content // ""' <<< "$old" | base64 -d)" = "$new" ]; then echo "the badge says it already: $says"; exit; fi
+jq -n --arg message "$says"$'\n\n'"Co-authored-by: Țugui Dragoș <106971487+TuguiDragos@users.noreply.github.com>" --arg content "$(base64 <<< "$new" | tr -d '\n')" \
+  --argjson old "$old" '{branch: "main", message: $message, content: $content} + ($old | {sha} | with_entries(select(.value)))' |
+  gh api -X PUT "repos/$repo/contents/$path" --input - > /dev/null
+echo "the badge says: $says"
