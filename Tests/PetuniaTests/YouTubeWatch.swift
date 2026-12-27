@@ -43,8 +43,8 @@ struct Baseline: Codable, Equatable {
 /// What the check tries, in the words of someone who uses Petunia.
 enum Part: String, CaseIterable, Codable {
     case home = "Discover", search = "Search", album = "Albums", artist = "Artists", playlist = "Playlists", moods = "Moods and genres", more = "Long lists", lyrics = "Lyrics", cover = "Covers"
-    case song = "Playing a song", clip = "Video", queue = "Up Next", quality = "Video quality", shuffle = "Shuffle", next = "Next song"
-    static let player: Set<Part> = [.song, .clip, .queue, .quality, .shuffle, .next]
+    case song = "Playing a song", clip = "Video", queue = "Up Next", quality = "Video quality", shuffle = "Shuffle", next = "Next song", repeats = "Repeat"
+    static let player: Set<Part> = [.song, .clip, .queue, .quality, .shuffle, .next, .repeats]
     var broken: String {
         switch self {
         case .home: "stays empty."
@@ -60,6 +60,7 @@ enum Part: String, CaseIterable, Codable {
         case .quality: "does not change, or takes the clip back to its start."
         case .shuffle: "changes nothing, or stops the song."
         case .next: "does not start."
+        case .repeats: "starts the same song again, instead of the next one."
         case .cover: "do not load, are not sharp, or stay the ones of the last song."
         }
     }

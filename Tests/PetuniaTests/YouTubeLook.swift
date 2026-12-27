@@ -90,6 +90,15 @@ import WebKit
         engine.send("next")
         await check(.next) { await self.until(120) { runs() && self.state.title != last.title } }
         await check(.cover) { await self.until(10) { self.state.video != last.video && !self.state.art.isEmpty && self.state.art != last.art } }
+        await check(.repeats) {   // a song that starts alone goes on to the next one
+            let song = "JGwWNGJdvx8"
+            self.engine.send("start", #"{"watchEndpoint":{"videoId":"\#(song)"}}"#)
+            guard await self.until(120, { runs() && self.state.video == song && self.queue.count > 5 }) else { return false }
+            self.engine.send("repeat")
+            guard await self.until(5, { self.state.repeats == .all }) else { return false }
+            self.engine.send("next")
+            return await self.until(60) { runs() && self.state.video != song }
+        }
         engine.send("pause")
     }
 

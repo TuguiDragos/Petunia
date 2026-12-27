@@ -159,7 +159,7 @@ func clock(_ seconds: Double) -> String {
     @ObservationIgnored private var unstuck = ""
     @ObservationIgnored private var returned = ContinuousClock.now
     @ObservationIgnored private var reloaded = ""
-    @ObservationIgnored private var returning: (video: String, time: Double, inSong: Double, plays: Bool, volume: Double)?
+    @ObservationIgnored private var returning: (video: String, time: Double, inSong: Double, plays: Bool, volume: Double, repeats: RepeatMode)?
     @ObservationIgnored private var trimmed: Set<String> = []
     @ObservationIgnored private var fetching: Set<String> = []
     private let coverStore = CoverStore()
@@ -573,7 +573,7 @@ func clock(_ seconds: Double) -> String {
         stale = true; ready = false; coming = nil
         for e in entries where e.page == nil { visit(e) }
         guard hasTrack, !videoID.isEmpty, !shelves.isEmpty else { opened = shelves.isEmpty ? false : opened; return engine.start() }
-        returning = (next.isEmpty ? videoID : next, elapsed, under?.song(at: elapsed) ?? elapsed, isPlaying, volume); (returned, reloaded) = (.now + .seconds(10), title)
+        returning = (next.isEmpty ? videoID : next, elapsed, under?.song(at: elapsed) ?? elapsed, isPlaying, volume, repeats); (returned, reloaded) = (.now + .seconds(10), title)
         setAnchor(elapsed, rate: 0)
         if mode == .video { (pictured, awaitsClip, reloads) = (false, true, reloads + 1); slow?.cancel(); withAnimation(.smooth(duration: 0.3)) { clipLate = true } }
         engine.open(next.isEmpty ? origin.first ?? videoID : next, in: origin.last ?? "")
@@ -591,6 +591,7 @@ func clock(_ seconds: Double) -> String {
         guard s.title == title || s.video == r.video else { return }
         if r.time > 3 { seek(s.video == r.video ? r.time : r.inSong) }   // the song can come back before the clip
         s.volume = r.volume; engine?.send("volume", r.volume)
+        if s.repeats != r.repeats { s.repeats = r.repeats; engine?.send("repeat", r.repeats.rawValue) }
         if r.plays == s.paused { engine?.send(r.plays ? "play" : "pause"); s.paused = !r.plays }
     }
     func signIn() {

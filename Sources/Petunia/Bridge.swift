@@ -247,8 +247,8 @@ enum Bridge {
       // The list, from the memory of the page. With Premium a song can have two versions, and `data` is the one that the page would play.
       const memory = () => $('ytmusic-app')?.networkManager?.store, queue = () => memory()?.getState?.().queue;
       const rows = () => {
-        const q = queue(), clips = wanted !== LEAST;
-        return [...(q?.items ?? []), ...(q?.autoplay === false ? [] : q?.automixItems ?? [])].map(item => {
+        const q = queue(), clips = wanted !== LEAST, more = q?.autoplay !== false && q?.repeatMode !== 'ALL';   // with Repeat All, a list starts again and never gets to these
+        return [...(q?.items ?? []), ...(more ? q?.automixItems ?? [] : [])].map(item => {
           const w = item.playlistPanelVideoWrapperRenderer, both = [w?.primaryRenderer?.playlistPanelVideoRenderer ?? item.playlistPanelVideoRenderer, w?.counterpart?.[0]?.counterpartRenderer?.playlistPanelVideoRenderer].filter(Boolean);
           return { item, both, data: both.find(d => isSong(d) !== clips) ?? both[0] };
         }).filter(r => r.data);
@@ -260,6 +260,12 @@ enum Bridge {
       };
       const current = () => { const all = rows(); return all[here(all)]; };
       const playing = () => current()?.data;
+      // YouTube repeats and mixes a list without the songs that it adds after it. A song from Search is alone in its list, so it would start again and again.
+      // Then those songs join the list.
+      const gather = () => {
+        const q = queue(), r = q?.autoplay !== false && q?.automixItems?.length ? current() : null, list = r?.both[0].navigationEndpoint?.watchEndpoint?.playlistId ?? '';
+        if (r && (!list || list.startsWith('RDAM'))) memory().dispatch({ type: 'SHIFT_AUTOPLAY_ITEMS', payload: q.automixItems });
+      };
       // The two versions of the song that plays, and which parts of one match the other.
       const versions = () => {
         const r = current(), id = song(), second = r?.item.playlistPanelVideoWrapperRenderer?.counterpart?.[0];
@@ -365,7 +371,7 @@ enum Bridge {
       const tell = r => { const song = named(r?.data); if (song && !isAd()) post({ kind: 'coming', ...song, clip: r.both.some(d => !isSong(d)), video: r.data.videoId ?? '' }); };
       const announce = step => {
         const all = rows(), i = here(all);
-        if (i >= 0 && !(step > 0 && repeating() === 'ONE' && video()?.ended)) tell(all[i + step]);
+        if (i >= 0 && !(step > 0 && repeating() === 'ONE' && video()?.ended)) tell(all[i + step] ?? (step > 0 && repeating() === 'ALL' ? all[0] : null));
       };
       // When YouTube loads the same clip again, for another quality, it says 0 for a moment. The last place is kept.
       let reached = { id: '', at: 0, from: '' };
@@ -404,6 +410,7 @@ enum Bridge {
         if (api() && api() !== watched) { watched = api(); watcher.disconnect(); watcher.observe(watched, { attributeFilter: ['class'] }); }
         if (ad) look(true);
         follow(); heed();
+        if (repeating() === 'ALL') gather();
         if (song() !== sung) { sung = song(); sendSoon(); }
         if (!v || !m || !v.currentSrc || !m.title && !ad) return;   // while the page opens, its song has no name for a moment
         look(ad);
@@ -605,7 +612,7 @@ enum Bridge {
         if (!store?.subscribe || store === heeded) return;
         heeded = store;
         let last = [];
-        store.subscribe(() => { const q = queue(), now = [q?.items, q?.automixItems, q?.autoplay]; if (now.some((x, n) => x !== last[n])) { last = now; sendSoon(); } });
+        store.subscribe(() => { const q = queue(), now = [q?.items, q?.automixItems, q?.autoplay, q?.repeatMode]; if (now.some((x, n) => x !== last[n])) { last = now; sendSoon(); } });
         sendQueue();
       };
 
@@ -656,6 +663,7 @@ enum Bridge {
       const pick = r => own()?.getItems().includes(r.item) ? own().selectQueueItem(r.item) : go(r.data.navigationEndpoint);
       // The button of YouTube asks for another list and stops the song. This mixes the list that is here.
       const mix = () => {
+        gather();
         const list = queue()?.items, now = list?.indexOf(current()?.item) ?? -1;
         if (now >= 0) memory().dispatch({ type: 'SHUFFLE', payload: now });
         if (!list || queue().items === list) control('shuffle', 'Shuffle')?.click();
@@ -686,7 +694,7 @@ enum Bridge {
         volume: x => { api()?.setVolume ? api().setVolume(Math.round(x * 100)) : (video().volume = x); },
         like: () => { $('button', likeBox() ?? undefined)?.click(); setTimeout(send, 600); },
         shuffle: () => mix(),
-        repeat: () => { control('repeat', 'Repeat')?.click(); setTimeout(send, 300); },
+        repeat: to => { for (let n = 0; n < 3 && (to ? repeating() !== to : !n); n++) control('repeat', 'Repeat')?.click(); setTimeout(send, 300); },   // each click is the next kind
         playlists: video => playlistsFor(video),
         save: (video, to) => { const [playlist, on] = JSON.parse(to); return save(video, playlist, on); },
         createPlaylist: (title, video) => createPlaylist(title, video),
