@@ -860,7 +860,7 @@ const ask = (address) => fetch(address, { headers: { Accept: "application/vnd.gi
   .then((response) => (response.ok ? response.json() : Promise.reject(response.status)));
 const buildOf = (tag) => fetch(`https://raw.githubusercontent.com/TuguiDragos/Petunia/${tag}/Info.plist`, { priority: "low" })
   .then((response) => (response.ok ? response.text() : Promise.reject(response.status)))
-  .then((list) => list.match(/CFBundleVersion<\/key>\s*<string>(\d+)</)?.[1]);
+  .then((list) => list.match(/CFBundleVersion<\/key>\s*<string>([\d.]+)</)?.[1]);
 ask(`${REPOSITORY}/releases/latest`).then(async (release) => {
   const from = "https://github.com/TuguiDragos/Petunia/releases/download/";
   const image = release.assets.find((asset) => /\.dmg$/i.test(asset.name) && asset.browser_download_url.startsWith(from));
