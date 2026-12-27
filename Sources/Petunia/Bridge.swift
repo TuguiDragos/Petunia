@@ -4,7 +4,7 @@ enum Bridge {
     static let script = #"""
     (() => {
       if (location.hostname !== 'music.youtube.com' || window.__petunia) return;
-      const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+      const $ = (s, r = document) => r.querySelector(s);
       const ms = navigator.mediaSession, handlers = {};
       const original = ms.setActionHandler.bind(ms);
       // Media keys and headphones go through Petunia, so they follow the same rule as its buttons.
