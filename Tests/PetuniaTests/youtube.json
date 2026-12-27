@@ -342,6 +342,8 @@
         "musicResponsiveListItemRenderer",
         "musicResponsiveListItemRenderer.menu",
         "musicResponsiveListItemRenderer.thumbnail",
+        "musicTastebuilderShelfRenderer",
+        "musicTastebuilderShelfThumbnailRenderer",
         "musicThumbnailRenderer",
         "musicThumbnailRenderer.thumbnail",
         "musicThumbnailRenderer.thumbnailCrop",
@@ -674,7 +676,6 @@
       "always" : [
         "MUSIC_VIDEO_TYPE_OMV",
         "buttonRenderer",
-        "buttonRenderer.command",
         "buttonRenderer.navigationEndpoint",
         "buttonRenderer.style",
         "buttonRenderer.text",
