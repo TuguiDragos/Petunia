@@ -26,6 +26,7 @@ if [ "${2:-}" = show ]; then cat badge.json; exit; fi
 
 git init -q -b weekly
 git add badge.json
-git -c user.name="Petunia weekly check" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" -c commit.gpgsign=false commit -q -m "$(jq -r '.label + ". " + .message' badge.json)"
+git -c user.name="Petunia weekly check" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" -c commit.gpgsign=false commit -q \
+  -m "$(jq -r '.label + ". " + .message' badge.json)" -m "Co-authored-by: Țugui Dragoș <106971487+TuguiDragos@users.noreply.github.com>"
 git -c credential.helper= -c credential.helper='!gh auth git-credential' push -q --force "$remote" weekly
 echo "the badge says: $(jq -r '.label + ", " + .message' badge.json)"
