@@ -17,6 +17,7 @@ Petunia now tells you why a song does not play. Before, it only showed that it w
 - On macOS 27, you could see through the corners of a video.
 - While Petunia asked if you wanted to sign out or to delete a playlist, you could not quit it or install an update.
 - Without a connection, the time of a song could run although nothing played.
+- When you muted Petunia before the first song, the music still started with sound.
 
 ## 1.1.0 (December 27, 2026)
 
