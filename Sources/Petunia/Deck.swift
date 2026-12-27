@@ -125,12 +125,17 @@ final class DeckView: NSView {
     var beside = false { didSet { if beside != oldValue { fade(over: 0.45) } } }
     private func fade(over time: Double) {
         guard bounds.width > 0, beside || layer?.mask != nil else { return }
-        let end = beside ? 1 - (SongLayout.queue - Dock.queue / 2 + 14) / bounds.width : 1.1
-        CATransaction.begin(); CATransaction.setAnimationDuration(time); CATransaction.setDisableActions(time == 0)
+        func edge(_ end: Double) -> [NSNumber] { [NSNumber(value: end - 70 / bounds.width), NSNumber(value: end)] }
+        let from = layer?.mask == nil ? edge(1.1) : (veil.presentation() ?? veil).locations, to = edge(beside ? 1 - (SongLayout.queue - Dock.queue / 2 + 14) / bounds.width : 1.1)
+        CATransaction.begin(); CATransaction.setDisableActions(true)
         if !beside { CATransaction.setCompletionBlock { [weak self] in if let self, !self.beside { self.layer?.mask = nil } } }
-        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
-        veil.locations = [NSNumber(value: end - 70 / bounds.width), NSNumber(value: end)]
+        veil.locations = to
         layer?.mask = veil
+        if time > 0 {   // a new mask does not move by itself
+            let a = CABasicAnimation(keyPath: "locations")
+            (a.fromValue, a.toValue, a.duration, a.timingFunction) = (from, to, time, CAMediaTimingFunction(name: .easeOut))
+            veil.add(a, forKey: "edge")
+        }
         CATransaction.commit()
     }
 

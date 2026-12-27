@@ -244,7 +244,7 @@ struct StageView: View {
                 Backdrop(palette: player.palette, moving: player.isPlaying).background(.black).ignoresSafeArea()
                     .transition(.asymmetric(insertion: .opacity.animation(.smooth(duration: 0.32)), removal: .opacity.animation(.smooth(duration: 0.34).delay(0.1)))).zIndex(0.5)
             }
-            if up { song(mode).ignoresSafeArea().transition(.asymmetric(insertion: .opacity.animation(.smooth(duration: 0.38).delay(0.26)), removal: .opacity.animation(.smooth(duration: 0.1)))).zIndex(0.6) }
+            if up { song(mode).ignoresSafeArea().transition(.asymmetric(insertion: .opacity.animation(.smooth(duration: 0.38).delay(0.26)), removal: .opacity.animation(.smooth(duration: 0.18)))).zIndex(0.6) }
             carriage
             page
             if !overDock { flyingCover.zIndex(0.58) }
@@ -543,7 +543,11 @@ struct SongLayout {
 /// Words wait until the cover has landed. When you go back and forth quickly, they would lie over it.
 private struct Landed: ViewModifier {
     @Environment(\.coverFlying) private var flying
-    func body(content: Content) -> some View { content.opacity(flying ? 0 : 1).animation(.smooth(duration: flying ? 0.12 : 0.22), value: flying) }
+    @State private var away = false
+    func body(content: Content) -> some View {
+        // The cover takes off without an animation. The words need their own, or they would vanish at once.
+        content.opacity(away ? 0 : 1).onChange(of: flying, initial: true) { was, _ in withAnimation(was == flying ? nil : .smooth(duration: flying ? 0.18 : 0.22)) { away = flying } }
+    }
 }
 
 struct SongStage: View {
@@ -578,8 +582,22 @@ struct SongStage: View {
             }
             .scrollIndicators(.never).padding(.bottom, alone ? 0 : 130)
             .mask(LinearGradient(stops: [.init(color: .clear, location: 0.07), .init(color: .black, location: 0.16), .init(color: .black, location: alone ? 0.84 : 0.74), .init(color: .clear, location: alone ? 0.93 : 0.86)], startPoint: .top, endPoint: .bottom))
-        } else if !player.lyrics.isEmpty {
-            LyricsColumn(width: width, alone: alone)
+        } else {
+            Words(width: width, alone: alone)
+        }
+    }
+}
+
+/// On its own, so that nothing else is worked out again with every line.
+private struct Words: View {
+    @Environment(Player.self) private var player
+    let width: CGFloat, alone: Bool
+    var body: some View {
+        ZStack {
+            if !player.lyrics.isEmpty {
+                LyricsColumn(lyrics: player.lyrics, sung: player.lineIndex, width: width, alone: alone)
+                    .transition(.asymmetric(insertion: .opacity.animation(.smooth(duration: 0.3)), removal: .opacity.animation(.smooth(duration: 0.2))))
+            }
         }
     }
 }

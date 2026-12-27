@@ -448,9 +448,11 @@ struct SearchView: View {
                     .transaction(value: player.queueTakesRoom) { $0.animation = nil }
                 }
                 .padding(.top, 68)
-            if let e = player.results { PageBody(entry: e, top: 18, paired: true, empty: .init("No results", "Try another spelling, or fewer words.")) }
-            else if let g = player.genres { PageBody(entry: g, top: 18) }
-            else { Spacer() }
+            ZStack {
+                if let e = player.results { PageBody(entry: e, top: 18, paired: true, empty: .init("No results", "Try another spelling, or fewer words.")).transition(.opacity) }
+                else if let g = player.genres { PageBody(entry: g, top: 18).transition(.opacity) }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity).animation(.smooth(duration: 0.2), value: player.results == nil)
         }
         .onAppear { typing = true; player.loadGenres() }
         .onChange(of: player.searchFocus) { typing = true }
@@ -473,7 +475,7 @@ struct LibraryView: View {
     var body: some View {
         if player.signedIn == true {
             let tab = player.libraryTab, entry = player.libraryPages[tab], sort = entry?.page?.sort
-            VStack(spacing: 0) {
+            ZStack { VStack(spacing: 0) {   // without the stack around it, the old page would vanish at once
                 Column(margin: margin + NSScroller.lane / 2, taken: player.queueOpen ? Dock.queue : 0) {
                     HStack {
                         Text(tab.place.title).font(.system(size: 30, weight: .bold)).fontWidth(.expanded).accessibilityAddTraits(.isHeader)
@@ -494,7 +496,7 @@ struct LibraryView: View {
                 .padding(.top, 68)
                 if let entry { PageBody(entry: entry, top: 20, filters: false, empty: tab.empty).id("\(entry.id) \(sort?.title ?? "")").transition(.page(from: player.forward ? 32 : -32)) } else { Spacer() }
             }
-            .id(tab.place).transition(.page(from: player.forward ? 32 : -32))
+            .id(tab.place).transition(.page(from: player.forward ? 32 : -32)) }
             .onAppear { if player.top == nil { player.loadLibrary() } }
         } else {
             VStack(spacing: 12) {

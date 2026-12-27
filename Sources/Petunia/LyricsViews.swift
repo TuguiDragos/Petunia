@@ -55,13 +55,18 @@ struct LiveLine: View {
     let size: CGFloat
     var gray = true
     var width: CGFloat?
-    var body: some View { KaraokeLine(line: line, time: player.elapsed, size: size, gray: gray, width: width) }
+    var body: some View {
+        let now = player.elapsed
+        KaraokeLine(line: line, time: now < line.start - 0.5 ? line.end : now, size: size, gray: gray, width: width)   // after a jump it leaves with its light on
+    }
 }
 
 /// The lines of a song. The current one moves first and the ones below follow. The wheel moves them freely, and after a few seconds they return to the song.
 struct LyricsColumn: View {
     @Environment(Player.self) private var player
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Given from outside, so the lines keep their look while they leave for the next song.
+    let lyrics: [LyricLine], sung: Int?
     /// The width it has, or will have once Up Next has opened or closed.
     let width: CGFloat
     /// The controls are hidden, so the line that is sung goes to the middle of the window.
@@ -83,15 +88,15 @@ struct LyricsColumn: View {
     var body: some View {
         GeometryReader { g in
             // Letters have one size. In a narrow column everything is drawn smaller, because that can be animated.
-            let size: CGFloat = 38, small: CGFloat = width < 520 ? 0.79 : 1, gap = size * 0.62, current = player.lineIndex ?? 0
+            let size: CGFloat = 38, small: CGFloat = width < 520 ? 0.79 : 1, gap = size * 0.62, current = sung ?? 0
             let skipped = trip?.skipped ?? 0..<0
-            let tops = player.lyrics.indices.reduce(into: [0.0]) { $0.append($0.last! + (skipped.contains($1) ? 0 : ((heights[$1] ?? Self.height(rows: breaks(player.lyrics[$1], size, width / small).count + 1, size)) + gap) * small)) }
+            let tops = lyrics.indices.reduce(into: [0.0]) { $0.append($0.last! + (skipped.contains($1) ? 0 : ((heights[$1] ?? Self.height(rows: breaks(lyrics[$1], size, width / small).count + 1, size)) + gap) * small)) }
             // The line that is sung is in the middle of the room between the menus and the player, next to the cover.
             let room = alone ? 0...g.size.height : SongLayout.top...max(g.size.height - SongLayout.foot, SongLayout.top + 1)
             let last = tops.count - 1, at = min(current, last), tall = tops[min(at + 1, last)] - tops[at] - gap * small, place = (room.lowerBound + room.upperBound - tall) / 2
             let looking = held != nil, shift = held ?? place - tops[at], shifts: [Double] = [shift] + (picked.map { [$0.from, place - tops[min($0.line, last)]] } ?? []) + (trip.map { [place - tops[min($0.from, last)], place - tops[min($0.to, last)]] } ?? [])
             ZStack(alignment: .topLeading) {
-                ForEach(Array(player.lyrics.enumerated()), id: \.offset) { i, line in
+                ForEach(Array(lyrics.enumerated()), id: \.offset) { i, line in
                     let top = tops[i], y = top + shift, d = abs(i - current), seen = Self.seen(y + (tops[i + 1] - top) / 2, in: room)
                     if !skipped.contains(i), shifts.contains(where: { top + $0 > room.lowerBound - 260 && top + $0 < room.upperBound + 160 }) { Button { turns = 0; picked = Pick(line: i, from: shift) } label: {
                         ZStack(alignment: .topLeading) {
@@ -116,10 +121,10 @@ struct LyricsColumn: View {
             .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
             .overlay { Wheel { if trip == nil { look(at: min(max(shift + $0, place - tops[last] + 80), place + 80)) } } }
         }
-        .onChange(of: player.lyrics) { heights = [:]; held = nil; picked = nil; trip = nil }
+        .onChange(of: lyrics) { heights = [:]; held = nil; picked = nil; trip = nil }
         .onChange(of: player.aim) {
             guard let t = player.aim, held == nil, trip == nil, !reduceMotion else { return }
-            let from = player.lineIndex ?? 0, to = Player.line(at: t, in: player.lyrics, now: nil) ?? 0
+            let from = sung ?? 0, to = Player.line(at: t, in: lyrics, now: nil) ?? 0
             if abs(to - from) > 10 { trip = Trip(from: from, to: to) }
         }
         .task(id: trip) {
@@ -128,9 +133,9 @@ struct LyricsColumn: View {
             if !Task.isCancelled { trip = nil }
         }
         .task(id: picked) {
-            guard let picked, player.lyrics.indices.contains(picked.line) else { return }
+            guard let picked, lyrics.indices.contains(picked.line) else { return }
             try? await Task.sleep(for: .milliseconds(20))
-            withAnimation(Self.home) { player.seek(player.lyrics[picked.line].start); held = nil }
+            withAnimation(Self.home) { player.seek(lyrics[picked.line].start); held = nil }
             try? await Task.sleep(for: .seconds(1.2))
             if !Task.isCancelled { self.picked = nil }
         }
