@@ -553,6 +553,14 @@ private func sheet(_ at: (Int) -> Int) -> Data {
     ad(1); #expect(p.lap == first + 1)
 }
 
+@Test func aSmallCorrectionDoesNotBringTheLastLineBack() {
+    let lines = (0..<5).map { LyricLine(start: 10 + Double($0) * 5, end: 14 + Double($0) * 5, text: "la la") }
+    func line(_ time: Double, now: Int?) -> Int? { Player.line(at: time, in: lines, now: now) }
+    #expect(line(3, now: nil) == nil && line(10, now: nil) == 0 && line(15.1, now: 0) == 1 && line(99, now: 1) == 4)
+    #expect(line(14.8, now: 1) == 1 && line(9.8, now: 0) == 0)
+    #expect(line(14.2, now: 1) == 0 && line(3, now: 0) == nil && line(12, now: 4) == 0)   // a jump
+}
+
 @MainActor @Test func theBarKeepsItsLengthWhileAClipLoadsAgain() {
     let p = player()
     var s = PageState(title: "One", artist: "A", time: 90, duration: 240, paused: false)

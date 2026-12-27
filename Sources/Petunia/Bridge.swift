@@ -378,8 +378,29 @@ enum Bridge {
         if (!again) reached = { id: ad ? '' : id, at, from };
         return reached.at;
       };
+      // At its end a song is paused, until the next one is there. Nobody has pressed pause.
+      let over = 0, asks = 0;
+      const stopped = v => {
+        const n = performance.now();
+        over = v.ended ? over || n : 0;
+        if (!over || n - over > 1500) return v.paused;
+        clearTimeout(asks); asks = setTimeout(send, 1600);
+        return false;
+      };
+      // After a jump, the page says that it plays a moment before its sound starts.
+      let stands = null;
+      const starts = () => {
+        const v = video(), at = v?.currentTime, mine = stands = {}, since = performance.now();
+        const step = () => {
+          if (mine !== stands) return;
+          if (v && !v.paused && Math.abs(v.currentTime - at) < 0.01) return setTimeout(step, performance.now() - since < 1000 ? 20 : 200);
+          stands = null; send();
+        };
+        step();
+      };
+      for (const e of ['playing', 'seeked']) document.addEventListener(e, starts, true);
       const send = () => {
-        const v = video(), m = ms.metadata, ad = isAd(), sounds = v?.readyState > 2 && !v.seeking;   // without data, the sound stands still
+        const v = video(), m = ms.metadata, ad = isAd(), sounds = v?.readyState > 2 && !v.seeking && !stands;   // without data, the sound stands still
         if (api() && api() !== watched) { watched = api(); watcher.disconnect(); watcher.observe(watched, { attributeFilter: ['class'] }); }
         if (ad) look(true);
         follow(); heed();
@@ -391,7 +412,7 @@ enum Bridge {
         post({
           kind: 'state', title: m.title, artist: m.artist, art,
           time: moment(v), duration: isFinite(v.duration) ? v.duration : ad ? 0 : length(m.title), rate: sounds ? v.playbackRate : 0,
-          next: ad ? upNext() : null, paused: v.paused, ad, volume: (api()?.getVolume?.() ?? 100) / 100,
+          next: ad ? upNext() : null, paused: stopped(v), ad, volume: (api()?.getVolume?.() ?? 100) / 100,
           liked: likeBox()?.getAttribute('like-status') === 'LIKE',
           repeat: repeating(),
           hasVideo: trying || hasClip(), unsure: !v.videoWidth && !known(), paired: trying || paired(), board: board(api()?.getVideoData?.()?.video_id),

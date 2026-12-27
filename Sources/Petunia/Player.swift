@@ -231,8 +231,14 @@ func clock(_ seconds: Double) -> String {
     private func setTime(_ t: Double) {
         elapsed = t
         if abs(t - position) >= 0.5 { position = t }
-        let i = lyrics.lastIndex { $0.start <= t }
+        let i = Self.line(at: t, in: lyrics, now: lineIndex)
         if i != lineIndex { lineIndex = i }
+    }
+    /// A small correction of the time does not bring the last line back.
+    nonisolated static func line(at time: Double, in lyrics: [LyricLine], now: Int?) -> Int? {
+        let i = lyrics.lastIndex { $0.start <= time }
+        if let now, lyrics.indices.contains(now), (i ?? -1) == now - 1, lyrics[now].start - time < 0.4 { return now }
+        return i
     }
     private func setAnchor(_ t: Double, rate: Double = 1) { anchor = (t, .now, rate); position = t; setTime(t); listen() }
 
