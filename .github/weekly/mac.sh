@@ -50,6 +50,7 @@ PLIST
     level=$(plutil -extract level raw "$report")
     if [ "$level" != fine ]; then say "Petunia weekly check" "$(plutil -extract title raw "$report")"; fi
     bash .github/weekly/issue.sh play "$report"
+    bash .github/weekly/badge.sh "$report"
     # GitHub stops a weekly check when nothing happens in a repository for 60 days.
     state=$(gh api "repos/$repo/actions/workflows/weekly.yml" --jq .state 2> /dev/null || echo unknown)
     case $state in disabled*) say "Petunia weekly check" "GitHub has stopped the check there. Open Actions, Weekly check, and enable it." ;; esac ;;

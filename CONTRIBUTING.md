@@ -38,15 +38,17 @@ The app will be at `build/Petunia.app`.
 ## The weekly check
 
 Petunia reads YouTube Music, and YouTube Music changes. So every Monday a check opens it as a guest, tries every part that
-Petunia needs, and opens an issue if something has changed. You can run it yourself:
+Petunia needs, and opens an issue if something has changed. It also makes sure that people can get the latest release. The
+first badge of the README says if Petunia works, and when that was checked. You can run it yourself:
 
 ```bash
 PETUNIA_WATCH=catalog swift test --filter youTubeMusicStillFits
 ```
 
-Use `play` in place of `catalog` to play a song and its video too, without sound. It also changes the quality, shuffles
-Up Next and goes to the next song. When a change is fine and Petunia can read it, or when Petunia reads something new, use
-`learn`. It looks six times and writes down in `youtube.json` what is there now, and the check goes by that.
+Use `play` in place of `catalog` to play a song and its video too, without sound. It also watches the ads, changes the
+quality, shuffles Up Next and goes to the next song. When a change is fine and Petunia can read it, or when Petunia reads
+something new, use `learn`. It looks six times and writes down in `youtube.json` what is there now, and the check goes by
+that.
 
 ## Send your change
 

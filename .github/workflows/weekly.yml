@@ -105,3 +105,24 @@ jobs:
           fi
           bash .github/weekly/release.sh "$RUNNER_TEMP/release.json"
           bash .github/weekly/issue.sh release "$RUNNER_TEMP/release.json"
+
+  # The first badge of the README is on a branch of its own. Only this job can write there, and it reads nothing but the result.
+  badge:
+    name: Badge
+    needs: [start, look, tell]
+    if: always() && needs.tell.result == 'success' && needs.look.outputs.report != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT: ${{ needs.look.outputs.report }}
+        run: |
+          printf '%s' "$REPORT" | base64 -d > "$RUNNER_TEMP/report.json"
+          bash .github/weekly/badge.sh "$RUNNER_TEMP/report.json"
