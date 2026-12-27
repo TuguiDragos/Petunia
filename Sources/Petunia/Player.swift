@@ -260,30 +260,34 @@ func clock(_ seconds: Double) -> String {
         let before = heard ?? PageState()   // the first song has nothing before it and takes longer
         guard !next.title.isEmpty, next.title != before.title || next.artist != before.artist else { return }
         if isAd { cut = (before.next?.title ?? "", next); return receive(before) }   // it comes after the ad
-        leaveCard()
-        coming = (next, whole, before.title, before.artist, .now + (heard == nil ? 12 : 6))
-        early = true
-        receive(before)
-        if !next.clip { found(clip: false) }   // the list says so, and the cover does not have to wait for the song
+        together {
+            leaveCard()
+            coming = (next, whole, before.title, before.artist, .now + (heard == nil ? 12 : 6))
+            early = true
+            receive(before)
+            if !next.clip { found(clip: false) }   // the list says so, and the cover does not have to wait for the song
+        }
     }
     /// A song started from its card in Discover. The card itself flies to the place of the cover.
     func launch(_ item: CatalogItem, _ colors: Palette) {
-        if hasTrack, !isAd, item.art == artURL, item.title == title || !item.video.isEmpty && item.video == videoID {
-            if !isPlaying { toggle() }
-        } else {
-            if let i = ImageLoader.nearest(item.art, .large) { art = .image(i) }
-            palette = colors
-            begin(item)
-            expect(.init(title: item.title, artist: item.artist.isEmpty ? item.subtitle.components(separatedBy: " • ")[0] : item.artist, art: item.art, video: item.video), whole: !item.video.isEmpty)
-            if coming == nil { kept = (item.art, videoID, title); artURL = item.art; loadArt(item.art) }
+        together(Self.sheet) {
+            if hasTrack, !isAd, item.art == artURL, item.title == title || !item.video.isEmpty && item.video == videoID {
+                if !isPlaying { toggle() }
+            } else {
+                if let i = ImageLoader.nearest(item.art, .large) { art = .image(i) }
+                palette = colors
+                begin(item)
+                expect(.init(title: item.title, artist: item.artist.isEmpty ? item.subtitle.components(separatedBy: " • ")[0] : item.artist, art: item.art, video: item.video), whole: !item.video.isEmpty)
+                if coming == nil { kept = (item.art, videoID, title); artURL = item.art; loadArt(item.art) }
+            }
+            carded = true
+            mode = .lyrics
         }
-        carded = true
-        withAnimation(Self.sheet) { mode = .lyrics }
     }
     /// The song was started from its card and is still there, so the player does not show its cover too.
     private(set) var carded = false
     /// Another card, screen or song: from now on the song is shown in the player.
-    func leaveCard() { if carded { withAnimation(.spring(duration: 0.55, bounce: 0.22)) { carded = false } } }
+    func leaveCard() { if carded { animated(.spring(duration: 0.55, bounce: 0.22)) { carded = false } } }
     private func clipLeaves() {
         slow?.cancel()
         slow = Task {
@@ -292,12 +296,25 @@ func clock(_ seconds: Double) -> String {
             if pictured, anchor.rate > 0, coming == nil { sharpens = false } else { withAnimation(.smooth(duration: 0.3)) { clipLate = true } }
         }
     }
-    private func clipMoves() { slow?.cancel(); if clipLate || sharpens { withAnimation(.smooth(duration: 0.3)) { (clipLate, sharpens) = (false, false) } } }
+    private func clipMoves() { slow?.cancel(); if clipLate || sharpens { animated(.smooth(duration: 0.3)) { (clipLate, sharpens) = (false, false) } } }
+
+    /// Everything that changes with a song is drawn together. Animations of their own would draw the whole screen once for each change.
+    @ObservationIgnored private var shared: Animation?
+    private func together(_ a: Animation = .smooth(duration: 0.5), _ changes: () -> Void) {
+        guard shared == nil else { return changes() }
+        shared = a; defer { shared = nil }
+        withAnimation(a, changes)
+    }
+    private func animated(_ own: Animation, _ change: () -> Void) { withAnimation(shared ?? own, change) }
 
     func receive(_ incoming: PageState) {
         guard !stale else { return }
-        var s = incoming
+        let last = heard
         heard = incoming
+        if coming == nil, let last, last.title == incoming.title, last.video == incoming.video, last.ad == incoming.ad { take(incoming) } else { together { take(incoming) } }
+    }
+    private func take(_ incoming: PageState) {
+        var s = incoming
         if let c = coming {
             if s.ad || .now > c.until || s.title != c.title || s.artist != c.artist {
                 coming = nil
@@ -311,7 +328,7 @@ func clock(_ seconds: Double) -> String {
         // When an ad comes first, the page still names the old song for a while.
         if !s.ad { cut = nil } else if let cut, s.next == nil || s.next?.title == cut.old { s.next = cut.song }
         receiving = true; defer { receiving = false }
-        if s.ad != isAd { if s.ad { adPlaced = false }; withAnimation(.smooth(duration: 0.5)) { isAd = s.ad; settling = !s.ad && preferences.lyrics }; trackKey = ""; scrub = nil }
+        if s.ad != isAd { if s.ad { adPlaced = false }; animated(.smooth(duration: 0.5)) { isAd = s.ad; settling = !s.ad && preferences.lyrics }; trackKey = ""; scrub = nil }
         if s.ad {   // an ad has no song name, so we show the song that comes after it
             (s.title, s.artist, s.art) = s.next.map { ($0.title, $0.artist, $0.art) } ?? (title.isEmpty ? "Starting soon" : title, artist, artURL)
         }
@@ -327,7 +344,7 @@ func clock(_ seconds: Double) -> String {
         if !s.ad, coming?.song.clip != false { look(at: s) }
         if !s.ad { trim(s) }
         if videoID != s.video, !s.ad {
-            withAnimation(Self.turn) { videoID = s.video; picked = "" }
+            animated(Self.turn) { videoID = s.video; picked = "" }
             early = true
             prepare()
             if queueWaits { engine?.send("queue") }
@@ -336,7 +353,7 @@ func clock(_ seconds: Double) -> String {
         if !s.ad, shownLines != s.shown { shownLines = s.shown }
         pictured = s.aspect > 0
         if s.origin.count == 2 { origin = s.origin }
-        if s.aspect > 0, !s.ad, abs(videoAspect - s.aspect) > 0.01 { withAnimation(.smooth) { videoAspect = s.aspect } }
+        if s.aspect > 0, !s.ad, abs(videoAspect - s.aspect) > 0.01 { animated(.smooth) { videoAspect = s.aspect } }
         if abs(volume - s.volume) > 0.005 { volume = s.volume }
         if s.duration == 0, s.title + "\n" + s.artist == trackKey { s.duration = duration }   // while a clip loads again, its length is not known
         // The length changes together with the time, or the bar would show the wrong place for a moment.
@@ -416,7 +433,7 @@ func clock(_ seconds: Double) -> String {
     private func found(clip: Bool) {
         clipKnown = true
         guard hasVideo != clip || !clip && mode == .video else { return }
-        withAnimation(.smooth) {
+        animated(.smooth) {
             hasVideo = clip
             if !clip, mode == .video { mode = .lyrics }
         }
@@ -468,7 +485,7 @@ func clock(_ seconds: Double) -> String {
     }
 
     func found(_ lyrics: Bool, synced: Bool = false) {
-        if hasLyrics != lyrics || hasSynced != synced || settling { withAnimation(.smooth(duration: 0.6)) { (hasLyrics, hasSynced, settling) = (lyrics, synced, false) } }
+        if hasLyrics != lyrics || hasSynced != synced || settling { animated(.smooth(duration: 0.6)) { (hasLyrics, hasSynced, settling) = (lyrics, synced, false) } }
     }
 
     func applyPreferences() {
@@ -490,15 +507,15 @@ func clock(_ seconds: Double) -> String {
     private func loadArt(_ url: String) {
         // It changes together with the name. A small copy from a list is better than the cover of the last song.
         let small = ImageLoader.nearest(url, .large)
-        if let small { withAnimation(.smooth(duration: 0.45)) { art = .image(small) } }
+        if let small { art = .image(small) }   // the covers fade by themselves. An animation here would draw everything twice
         Task {
             if let small { await show(small, of: url) }
             if let i = await ImageLoader.load(url, .large) { if i !== small { await show(i, of: url) } }
-            else if small == nil, url == artURL { withAnimation(.recolor) { art = .empty; palette = .idle } }
+            else if small == nil, url == artURL { art = .empty; withAnimation(.recolor) { palette = .idle } }
         }
     }
     private func show(_ i: NSImage, of url: String) async {
-        if url == artURL, art != .image(i) { withAnimation(.smooth(duration: 0.45)) { art = .image(i) } }
+        if url == artURL, art != .image(i) { art = .image(i) }
         let p = await Palette.of(i)
         if url == artURL { withAnimation(.recolor) { palette = p } }
     }
@@ -670,10 +687,12 @@ func clock(_ seconds: Double) -> String {
     private func begin(_ item: CatalogItem) { start(item.play); if !item.play.isEmpty { mark(item.video) } }
     /// A song shows at once, before YouTube starts it. In an album, its cover and its artist are those of the page.
     func start(_ item: CatalogItem) {
-        begin(item)
-        guard !item.play.isEmpty, !item.video.isEmpty, item.open.isEmpty else { return }
-        let album = item.art.isEmpty ? top?.header : nil
-        expect(.init(title: item.title, artist: item.artist.isEmpty ? album?.by ?? "" : item.artist, art: album?.art ?? item.art))
+        together {
+            begin(item)
+            guard !item.play.isEmpty, !item.video.isEmpty, item.open.isEmpty else { return }
+            let album = item.art.isEmpty ? top?.header : nil
+            expect(.init(title: item.title, artist: item.artist.isEmpty ? album?.by ?? "" : item.artist, art: album?.art ?? item.art))
+        }
     }
     static let turn = Animation.spring(duration: 0.5, bounce: 0.16)
     /// The song just picked, so that its row answers right away.
@@ -751,7 +770,7 @@ func clock(_ seconds: Double) -> String {
             if !Task.isCancelled { withAnimation(.smooth(duration: 0.35)) { queue = rows; queueWaits = false } }
         }
     }
-    private func mark(_ video: String) { if !video.isEmpty { picks += 1 }; if picked != video { withAnimation(Self.turn) { picked = video } } }
+    private func mark(_ video: String) { if !video.isEmpty { picks += 1 }; if picked != video { animated(Self.turn) { picked = video } } }
     var top: CatalogEntry? { stacks[mode]?.last }
 
     var link: URL? { isAd || videoID.isEmpty ? nil : WebEngine.home.appending(path: "watch").appending(queryItems: [.init(name: "v", value: videoID)]) }
@@ -886,8 +905,10 @@ func clock(_ seconds: Double) -> String {
     func show(_ tab: LibraryTab) {
         let load = place == .library && tab != libraryTab
         turnPage(to: .library, tab)
-        withAnimation(mode.isStage ? Self.sheet : .smooth(duration: 0.35)) { libraryTab = tab; mode = .library; stacks[.library] = [] }
-        if load { loadLibrary() }
+        withAnimation(mode.isStage ? Self.sheet : .smooth(duration: 0.35)) {
+            libraryTab = tab; mode = .library; stacks[.library] = []
+            if load { loadLibrary() }   // in here, or the new page would be drawn twice
+        }
     }
     @ObservationIgnored private(set) var forward = true
     private func turnPage(to mode: Mode, _ tab: LibraryTab) {
@@ -925,8 +946,10 @@ func clock(_ seconds: Double) -> String {
         if showQueue { engine?.send("queue") }
     }
     func playQueue(_ i: CatalogItem) {
-        mark(i.video)
-        expect(.init(title: i.title, artist: i.subtitle, art: i.art))
+        together {
+            mark(i.video)
+            expect(.init(title: i.title, artist: i.subtitle, art: i.art))
+        }
         engine?.send("playQueue", i.id)
         Task { try? await Task.sleep(for: .seconds(1)); refreshQueue() }
     }

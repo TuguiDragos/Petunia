@@ -365,6 +365,11 @@ private struct ClipActions: View {
     private static func name(_ lines: Int) -> String { lines == 2160 ? "2160p 4K" : lines == 2880 ? "2880p 5K" : "\(lines)p" }
 }
 
+private struct Record: View {
+    @Environment(Player.self) private var player
+    let bare: Bool
+    var body: some View { Disc(art: player.art, bare: bare, spinning: player.isPlaying && !player.isAd && !bare, light: player.palette.accent) }
+}
 struct Dock: View {
     nonisolated static let most: CGFloat = 1180, side: CGFloat = 36, foot: CGFloat = 26
     nonisolated static func end(queue: Bool) -> CGFloat { queue ? SongLayout.queue + 16 : side }
@@ -400,7 +405,7 @@ struct Dock: View {
                     if record {
                         Button { player.look(.lyrics) } label: {
                             HStack(spacing: 10) {
-                                Disc(art: player.art, bare: flying, spinning: player.isPlaying && !player.isAd && !flying, light: player.palette.accent).frame(width: 40, height: 40).allowsHitTesting(false)
+                                Record(bare: flying).frame(width: 40, height: 40).allowsHitTesting(false)
                                     .overlay { Color.clear.frame(width: 40 * DiscView.label, height: 40 * DiscView.label).coverSpot(.dock, radius: 20 * DiscView.label) }
                                 VStack(alignment: .leading, spacing: 0) {
                                     Glide(Text(player.title).fontWeight(.semibold)).dissolves(into: player.title)

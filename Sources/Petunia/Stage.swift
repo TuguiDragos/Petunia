@@ -37,7 +37,7 @@ enum CoverSpot {
     var x: Double, y: Double, width: Double, height: Double, round: Double, lift: Double
     var body: some View {
         let side = min(width, height)
-        ArtworkView(art: art, radius: 0, ratio: max(width, 1) / max(height, 1)).frame(width: max(width, 0), height: max(height, 0)).clipShape(.rect(cornerRadius: side * min(max(round, 0), 0.5), style: round > 0.4 ? .circular : .continuous))
+        ArtworkView(art: art, radius: 0, ratio: max(width, 1) / max(height, 1)).animation(.smooth(duration: 0.45), value: art).frame(width: max(width, 0), height: max(height, 0)).clipShape(.rect(cornerRadius: side * min(max(round, 0), 0.5), style: round > 0.4 ? .circular : .continuous))
             .shadow(color: .black.opacity(0.45 * min(max(lift, 0), 1)), radius: 36 * max(lift, 0), y: 20 * max(lift, 0)).position(x: x, y: y)
     }
 }
@@ -134,7 +134,7 @@ struct StageView: View {
                 var still = Transaction(); still.disablesAnimations = true   // the cover and the clip start from the same place
                 withTransaction(still) { fly(from: spot(old), to: spot(new)) }
             }
-            .background { WindowChrome(hidden: alone || full, full: $full, filled: $filled, barless: $barless, screen: $screen); DockCover(art: player.art) { player.minimized = $0 }; Keys(used: { wake(clicked: $0) }, leave: stepBack).ignoresSafeArea() }
+            .background { WindowChrome(hidden: alone || full, full: $full, filled: $filled, barless: $barless, screen: $screen); CoverInTheDock(); Keys(used: { wake(clicked: $0) }, leave: stepBack).ignoresSafeArea() }
             .onChange(of: "\(mode) \(player.isAd) \(full) \(player.showQueue)") { wake() }
             // A clip that loads has its own circle. The controls would only push it out of its place.
             .onChange(of: player.waits) { if mode != .video || !alone { wake() } }
@@ -584,13 +584,25 @@ struct SongStage: View {
     }
 }
 
+/// The covers read nothing but the cover, each in a view of its own. When the names of the next song are drawn in the same moment, SwiftUI can miss it.
+private struct SongCover: View {
+    @Environment(Player.self) private var player
+    @Environment(\.coverFlying) private var flying
+    let side: CGFloat
+    var body: some View { ArtworkView(art: player.art, radius: side * 0.047).animation(flying ? nil : .smooth(duration: 0.45), value: player.art) }
+}
+private struct CoverInTheDock: View {
+    @Environment(Player.self) private var player
+    var body: some View { DockCover(art: player.art) { player.minimized = $0 } }
+}
+
 struct SongCard: View {
     @Environment(Player.self) private var player
     let cover: CGFloat
     let centered: Bool
     var body: some View {
         VStack(alignment: centered ? .center : .leading, spacing: 0) {
-            Button { player.lower() } label: { ArtworkView(art: player.art, radius: cover * 0.047).geometryGroup().frame(width: cover, height: cover).castsShadow(radius: cover * 0.047).coverSpot(.song, radius: cover * 0.047).contentShape(.rect) }
+            Button { player.lower() } label: { SongCover(side: cover).geometryGroup().frame(width: cover, height: cover).castsShadow(radius: cover * 0.047).coverSpot(.song, radius: cover * 0.047).contentShape(.rect) }
                 .buttonStyle(PressStyle(depth: 0.97)).help(player.wayBack).accessibilityLabel(player.wayBack)
             // The names fade into their new place. If they moved with the cover, they would be cut on the way.
             ZStack(alignment: .top) { names.frame(maxWidth: .infinity, alignment: centered ? .center : .leading).id(centered).transition(.around) }.modifier(Landed())
