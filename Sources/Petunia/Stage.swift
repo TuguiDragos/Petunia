@@ -435,7 +435,7 @@ struct StageView: View {
     @ViewBuilder private func catalog(_ place: Mode) -> some View {
         let top = player.stacks[place]?.last, here = place == .discover && top == nil
         // It stays under the other pages, so you find it as you left it.
-        DiscoverView().environment(\.covered, player.mode.isStage || !here).allowsHitTesting(here).accessibilityHidden(!here).ignoresSafeArea()
+        ZStack { DiscoverView().id(player.arrivals).transition(.identity) }.environment(\.covered, player.mode.isStage || !here).allowsHitTesting(here).accessibilityHidden(!here).ignoresSafeArea()
             .opacity(here ? 1 : 0).animation(here ? .smooth(duration: 0.34).delay(0.07) : .smooth(duration: 0.09), value: here)
         Group {
             switch place {

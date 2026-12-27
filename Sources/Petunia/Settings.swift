@@ -29,7 +29,7 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 22) { options(player.preferences) }.frame(maxWidth: 520)
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 40).padding(.top, 68).padding(.bottom, player.hasTrack ? 130 : 68).frame(maxWidth: .infinity, minHeight: g.size.height)
+                .padding(.horizontal, 40).padding(.top, 68).padding(.bottom, player.hasTrack ? 130 : 68).frame(maxWidth: .infinity, minHeight: g.size.height).animation(.rise, value: player.hasTrack)
             }
             .scrollBounceBehavior(.basedOnSize).scrollIndicators(.never)
         }

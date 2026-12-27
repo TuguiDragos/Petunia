@@ -123,6 +123,8 @@ func clock(_ seconds: Double) -> String {
 
     /// Discover has shown its covers. Until then, a flower turns there.
     var opened = false
+    /// Another account gets a new Discover. The covers of the last one would still move away under the flower.
+    private(set) var arrivals = 0
 
     let engine: WebEngine?
     let preferences: Preferences
@@ -593,7 +595,7 @@ func clock(_ seconds: Double) -> String {
         Task { await engine?.signOut() }
     }
     private func reset() {
-        stale = true; ready = false; waiting = []; starting = false
+        stale = true; ready = false; waiting = []; starting = false; arrivals += 1
         if mode.isStage { mode = .discover }
         loading?.cancel()
         (title, artist, trackKey, artURL, videoID, searched) = ("", "", "", "", "", "")

@@ -11,7 +11,7 @@ private struct Entrance: ViewModifier {
     let shown: Bool, x: CGFloat, y: CGFloat, delay: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func body(content: Content) -> some View {
-        content.offset(x: shown || reduceMotion ? 0 : x, y: shown || reduceMotion ? 0 : y).opacity(shown ? 1 : 0).animation(shown ? .spring(duration: 0.7, bounce: 0.16).delay(delay) : nil, value: shown)
+        content.offset(x: shown || reduceMotion ? 0 : x, y: shown || reduceMotion ? 0 : y).opacity(shown ? 1 : 0).animation(shown ? .spring(duration: 0.7, bounce: 0.16).delay(delay) : .smooth(duration: 0.25), value: shown)
     }
 }
 
