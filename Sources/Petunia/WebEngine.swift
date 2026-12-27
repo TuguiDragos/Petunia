@@ -100,6 +100,7 @@ struct Navigation: WebPage.NavigationDeciding {
         self.store = store
         let relay = Relay(), content = WKUserContentController()
         content.addUserScript(WKUserScript(source: Bridge.script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+        if #unavailable(macOS 27) { content.addUserScript(WKUserScript(source: Bridge.release, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)) }
         content.add(relay, contentWorld: .page, name: "petunia")
         var c = WebPage.Configuration()
         c.websiteDataStore = store

@@ -63,9 +63,9 @@ func onlyYouTubeAndGoogleStay(_ url: String, _ stays: Bool) { #expect(Navigation
 }
 
 /// One mistake in it would stop everything the page does for Petunia.
-@Test func theScriptOfThePageHasNoMistakes() {
+@Test(arguments: [Bridge.script, Bridge.release]) func theScriptsOfThePageHaveNoMistakes(_ script: String) {
     let c = JSContext()!
-    c.setObject(Bridge.script, forKeyedSubscript: "script" as NSString)
+    c.setObject(script, forKeyedSubscript: "script" as NSString)
     c.evaluateScript("new Function(script)")
     #expect(c.exception == nil, "\(c.exception?.toString() ?? "")")
 }

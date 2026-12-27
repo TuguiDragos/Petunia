@@ -765,4 +765,17 @@ enum Bridge {
       document.head ? attach() : document.addEventListener('DOMContentLoaded', attach, { once: true });
     })();
     """#
+
+    /// macOS 26 keeps the last picture of every clip until the page closes, up to 13 MB each. This takes the picture away just before a clip leaves.
+    static let release = #"""
+    (() => {
+      const source = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'srcObject');
+      Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', { ...source, set(next) {
+        const track = this.videoTracks?.[0];
+        if (!next && track && !this.ended) { this.play().catch(() => {}); track.selected = false; }   // a clip at rest holds its picture until it plays
+        source.set.call(this, next);
+      } });
+      addEventListener('playing', e => { if (!e.target.readyState) e.stopImmediatePropagation(); }, true);   // nobody should hear about that
+    })();
+    """#
 }
