@@ -135,7 +135,7 @@ struct StageView: View {
                 withTransaction(still) { fly(from: spot(old), to: spot(new)) }
             }
             .background { WindowChrome(hidden: alone || full, full: $full, filled: $filled, barless: $barless, screen: $screen); CoverInTheDock(); Keys(used: { wake(clicked: $0) }, leave: stepBack).ignoresSafeArea() }
-            .onChange(of: "\(mode) \(player.isAd) \(full) \(player.showQueue)") { wake() }
+            .onChange(of: "\(mode) \(player.isAd) \(full) \(player.showQueue) \(player.trouble != nil)") { wake() }
             // A clip that loads has its own circle. The controls would only push it out of its place.
             .onChange(of: player.waits) { if mode != .video || !alone { wake() } }
             .onReceive(NotificationCenter.default.publisher(for: NSMenu.didSendActionNotification)) { _ in wake() }
@@ -182,6 +182,7 @@ struct StageView: View {
             .confirmationDialog("Delete “\(player.deletion?.title ?? "")”?", isPresented: Binding { player.deletion != nil } set: { if !$0 { player.deletion = nil } }, presenting: player.deletion) { d in
                 Button("Delete Playlist", role: .destructive) { player.delete(d) }
             } message: { _ in Text("It will be deleted from your YouTube Music account for good.") }
+            .troubles(of: player)
             .alert("The playlist was not deleted", isPresented: $player.deletionFailed) {} message: { Text("YouTube Music did not accept the change. Check your connection and try again.") }
             .dialogPreventsAppTermination(false)
             .preferredColorScheme(.dark)

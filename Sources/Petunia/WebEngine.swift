@@ -68,6 +68,8 @@ struct Navigation: WebPage.NavigationDeciding {
     var onSkip: (_ forward: Bool) -> Void = { _ in }
     /// The clip does not start.
     var onStuck: () -> Void = {}
+    /// YouTube does not play this, or not without an account.
+    var onRefused: (_ video: String, _ account: Bool, _ why: String) -> Void = { _, _, _ in }
     var onStill: (NSImage?) -> Void = { _ in }
     var onLight: ([UInt8]) -> Void = { _ in }
     var onQueue: ([CatalogItem]) -> Void = { _ in }
@@ -118,7 +120,7 @@ struct Navigation: WebPage.NavigationDeciding {
 
     func start() { load(Self.home) }
     func open(_ video: String, in list: String) {
-        load(Self.home.appending(path: "watch").appending(queryItems: [.init(name: "v", value: video)] + (list.isEmpty ? [] : [.init(name: "list", value: list)])))
+        load(Self.home.appending(path: "watch").appending(queryItems: [("v", video), ("list", list)].filter { !$0.1.isEmpty }.map { .init(name: $0.0, value: $0.1) }))
     }
 
     func loginSession(_ url: URL, onFinish: @escaping @MainActor () -> Void) -> LoginSession {
@@ -177,6 +179,7 @@ struct Navigation: WebPage.NavigationDeciding {
         case "moves": onMoves()
         case "skip": onSkip(n("way") > 0)
         case "stuck": onStuck()
+        case "refused": onRefused(s("video", d), f("account"), s("why", d))
         case "still": onStill(Data(base64Encoded: s("jpeg", d)).flatMap(NSImage.init(data:)))
         case "light": if let p = Data(base64Encoded: s("points", d)) { onLight([UInt8](p)) }
         case "account": onAccount(f("signedIn"), s("avatar", d))

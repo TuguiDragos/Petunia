@@ -188,6 +188,7 @@ func clock(_ seconds: Double) -> String {
         engine?.onMoves = { [weak self] in self?.clipMoves() }
         engine?.onSkip = { [weak self] forward in forward ? self?.next() : self?.previous() }
         engine?.onStuck = { [weak self] in self?.unstick() }
+        engine?.onRefused = { [weak self] in self?.refuse($0, account: $1, why: $2) }
         engine?.onSettled = { [weak self] in self?.clipReturns += 1 }
         engine?.onAuto = { [weak self] in self?.pickedLines = 0 }
         engine?.onLight = { [weak self] in self?.onLight($0) }
@@ -247,12 +248,23 @@ func clock(_ seconds: Double) -> String {
     /// The song should play, but its sound takes longer than usual.
     private(set) var waits = false
     @ObservationIgnored private var silence: Task<Void, Never>?
+    /// After this long without a sound, Petunia says so.
+    @ObservationIgnored var patience = Duration.seconds(15)
     private func listen() {
         let silent = isPlaying && !isAd && anchor.rate == 0
         guard silent != (silence != nil) else { return }
         silence?.cancel(); silence = nil
-        if waits { waits = false }
-        if silent { silence = Task { try? await Task.sleep(for: .seconds(1)); if !Task.isCancelled { waits = true } } }
+        guard silent else {
+            if waits { waits = false }
+            if trouble == .silence { trouble = nil }
+            return
+        }
+        silence = Task {
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { waits = true }
+            try? await Task.sleep(for: patience, clock: .suspending)   // the time that the Mac sleeps does not count
+            if !Task.isCancelled { hush() }
+        }
     }
 
     /// Shows the name and the cover of the song right away, before the page does. `whole` is false for a mix, which may begin with another song.
@@ -317,7 +329,7 @@ func clock(_ seconds: Double) -> String {
         var s = incoming
         if let c = coming {
             if s.ad || .now > c.until || s.title != c.title || s.artist != c.artist {
-                coming = nil
+                (coming, starting) = (nil, false)
                 let came = s.title.localizedCaseInsensitiveContains(c.song.title) || c.song.title.localizedCaseInsensitiveContains(s.title)
                 if c.whole, .now < c.until, s.ad || came { kept = (c.song.art, s.ad ? "" : s.video, s.ad ? c.song.title : s.title) }
                 if s.ad { cut = (c.title, c.song) }
@@ -352,7 +364,7 @@ func clock(_ seconds: Double) -> String {
         if !s.lines.isEmpty, videoLines != s.lines { videoLines = s.lines }
         if !s.ad, shownLines != s.shown { shownLines = s.shown }
         pictured = s.aspect > 0
-        if s.origin.count == 2 { origin = s.origin }
+        if !starting, s.origin.count == 2 { origin = s.origin }
         if s.aspect > 0, !s.ad, abs(videoAspect - s.aspect) > 0.01 { animated(.smooth) { videoAspect = s.aspect } }
         if abs(volume - s.volume) > 0.005 { volume = s.volume }
         if s.duration == 0, s.title + "\n" + s.artist == trackKey { s.duration = duration }   // while a clip loads again, its length is not known
@@ -367,6 +379,7 @@ func clock(_ seconds: Double) -> String {
         let key = s.title + "\n" + s.artist
         if key != trackKey {
             trackKey = key; title = s.title; artist = s.artist; lap += 1
+            if !s.paused, trouble != nil { trouble = nil }
             if coming == nil { starting = false }
             setAnchor(s.time, rate: s.rate)
             loadLyrics(skip: s.ad || coming.map { !$0.whole || $0.song.artist.isEmpty } == true)   // the name alone could find the lyrics of another song
@@ -569,14 +582,15 @@ func clock(_ seconds: Double) -> String {
     /// The page opens again and goes on from the same second.
     private func loadPage() {
         guard let engine, !isAd else { return }
-        let next = coming?.song.video ?? ""
-        stale = true; ready = false; coming = nil
+        let next = coming?.song.video ?? "", song = next.isEmpty ? origin.first ?? videoID : next, list = origin.last ?? ""
+        stale = true; ready = false; coming = nil; silence?.cancel(); silence = nil
         for e in entries where e.page == nil { visit(e) }
-        guard hasTrack, !videoID.isEmpty, !shelves.isEmpty else { opened = shelves.isEmpty ? false : opened; return engine.start() }
+        guard !(song + list).isEmpty, !shelves.isEmpty else { opened = shelves.isEmpty ? false : opened; return engine.start() }
         returning = (next.isEmpty ? videoID : next, elapsed, under?.song(at: elapsed) ?? elapsed, isPlaying, volume, repeats); (returned, reloaded) = (.now + .seconds(10), title)
         setAnchor(elapsed, rate: 0)
         if mode == .video { (pictured, awaitsClip, reloads) = (false, true, reloads + 1); slow?.cancel(); withAnimation(.smooth(duration: 0.3)) { clipLate = true } }
-        engine.open(next.isEmpty ? origin.first ?? videoID : next, in: origin.last ?? "")
+        waiting.removeAll { $0.name == "start" }   // the page opens with it
+        engine.open(song, in: list)
     }
     /// Reloads when the clip does not start. Only once for each song.
     private func unstick() {
@@ -616,7 +630,7 @@ func clock(_ seconds: Double) -> String {
         stale = true; ready = false; waiting = []; starting = false; arrivals += 1
         if mode.isStage { mode = .discover }
         loading?.cancel()
-        (title, artist, trackKey, artURL, videoID, searched) = ("", "", "", "", "", "")
+        (title, artist, trackKey, artURL, videoID, searched, origin) = ("", "", "", "", "", "", [])
         (duration, elapsed, position, isPlaying, isAd, hasVideo) = (0, 0, 0, false, false, false)
         (stacks, results, genres, profile, libraryTab, libraryPages, queue, showQueue, hasLyrics, hasSynced) = ([:], nil, nil, nil, .all, [:], [], false, false, false)
         (searching, fresh, answered, old, avatarURL) = (nil, nil, false, false, ""); shelves = []; moreShelves = true; opened = false; clipKnown = false; kept = nil; carded = false; lyrics = []; lyricsState = .idle; signedIn = nil; avatar = nil; art = .empty; palette = .idle
@@ -624,7 +638,7 @@ func clock(_ seconds: Double) -> String {
     }
 
     func toggle() {
-        isPlaying.toggle(); setAnchor(elapsed)
+        isPlaying.toggle(); setAnchor(elapsed, rate: engine == nil ? 1 : 0)   // the time waits for the sound
         engine?.send(isPlaying ? "play" : "pause")
     }
     @ObservationIgnored private var skipped: ContinuousClock.Instant?
@@ -675,16 +689,38 @@ func clock(_ seconds: Double) -> String {
     func toggleRepeat() { repeats = repeats.next; engine?.send("repeat") }
 
     func start(_ endpoint: String) { guard !endpoint.isEmpty else { return }
-        starting = true; awaitQueue()
+        starting = true; starts += 1; awaitQueue()
+        origin = Self.origin(of: endpoint)
         mark("")
         ask("start", endpoint)
-        Task { [picks] in
-            try? await Task.sleep(for: .seconds(12))
-            guard picks == self.picks, !isAd else { return }
-            (starting, early) = (false, false); mark("")
-            if coming != nil { coming = nil; receive(heard ?? PageState()) }
+        Task { [starts] in
+            try? await Task.sleep(for: patience, clock: .suspending)
+            if starts == self.starts, starting, silence == nil { hush() }
         }
     }
+    @ObservationIgnored private var starts = 0
+    /// The song and the list of a link.
+    nonisolated static func origin(of endpoint: String) -> [String] {
+        let link = (try? JSONSerialization.jsonObject(with: Data(endpoint.utf8))) as? [String: Any], to = (link?["watchEndpoint"] ?? link?["watchPlaylistEndpoint"]) as? [String: Any]
+        return ["videoId", "playlistId"].map { to?[$0] as? String ?? "" }
+    }
+    /// Nothing comes from YouTube. While the last song still plays, there is nothing to say.
+    private func hush() {
+        (starting, early) = (false, false); mark("")
+        if login == nil, !isPlaying || anchor.rate == 0 { trouble = .silence }
+    }
+    var trouble: Trouble?
+    /// A song that YouTube does not play stays on screen, at rest.
+    func refuse(_ video: String, account: Bool, why: String) {
+        var s = heard ?? PageState()
+        if let c = coming?.song { s = PageState(title: c.title, artist: c.artist, art: c.art, volume: volume, repeats: repeats, video: video) }
+        (s.ad, s.paused, s.rate) = (false, true, 0)
+        (stale, starting, early, coming, returning) = (false, false, false, nil, nil)
+        mark(""); clipMoves(); receive(s)
+        guard login == nil else { return }   // you are already signing in
+        trouble = account && signedIn != true ? .account : .refused(why)
+    }
+    func retry() { isPlaying = true; loadPage() }   // the same song, on a new page
     private func begin(_ item: CatalogItem) { start(item.play); if !item.play.isEmpty { mark(item.video) } }
     /// A song shows at once, before YouTube starts it. In an album, its cover and its artist are those of the page.
     func start(_ item: CatalogItem) {
@@ -692,13 +728,12 @@ func clock(_ seconds: Double) -> String {
             begin(item)
             guard !item.play.isEmpty, !item.video.isEmpty, item.open.isEmpty else { return }
             let album = item.art.isEmpty ? top?.header : nil
-            expect(.init(title: item.title, artist: item.artist.isEmpty ? album?.by ?? "" : item.artist, art: album?.art ?? item.art))
+            expect(.init(title: item.title, artist: item.artist.isEmpty ? album?.by ?? "" : item.artist, art: album?.art ?? item.art, video: item.video))
         }
     }
     static let turn = Animation.spring(duration: 0.5, bounce: 0.16)
     /// The song just picked, so that its row answers right away.
     private(set) var picked = ""
-    @ObservationIgnored private var picks = 0
     var current: String { picked.isEmpty ? videoID : picked }
     var inQueue: String? {
         let marked = queue.first(where: \.item.selected), same = queue.filter { $0.item.video == current && !current.isEmpty }
@@ -771,7 +806,7 @@ func clock(_ seconds: Double) -> String {
             if !Task.isCancelled { withAnimation(.smooth(duration: 0.35)) { queue = rows; queueWaits = false } }
         }
     }
-    private func mark(_ video: String) { if !video.isEmpty { picks += 1 }; if picked != video { animated(Self.turn) { picked = video } } }
+    private func mark(_ video: String) { if picked != video { animated(Self.turn) { picked = video } } }
     var top: CatalogEntry? { stacks[mode]?.last }
 
     var link: URL? { isAd || videoID.isEmpty ? nil : WebEngine.home.appending(path: "watch").appending(queryItems: [.init(name: "v", value: videoID)]) }
@@ -949,7 +984,7 @@ func clock(_ seconds: Double) -> String {
     func playQueue(_ i: CatalogItem) {
         together {
             mark(i.video)
-            expect(.init(title: i.title, artist: i.subtitle, art: i.art))
+            expect(.init(title: i.title, artist: i.subtitle, art: i.art, video: i.video))
         }
         engine?.send("playQueue", i.id)
         Task { try? await Task.sleep(for: .seconds(1)); refreshQueue() }

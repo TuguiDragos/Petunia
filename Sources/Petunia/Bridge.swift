@@ -405,6 +405,7 @@ enum Bridge {
         step();
       };
       for (const e of ['playing', 'seeked']) document.addEventListener(e, starts, true);
+      const volume = () => (api()?.getVolume?.() ?? 100) / 100;
       const send = () => {
         const v = video(), m = ms.metadata, ad = isAd(), sounds = v?.readyState > 2 && !v.seeking && !stands;   // without data, the sound stands still
         if (api() && api() !== watched) { watched = api(); watcher.disconnect(); watcher.observe(watched, { attributeFilter: ['class'] }); }
@@ -412,6 +413,7 @@ enum Bridge {
         follow(); heed();
         if (repeating() === 'ALL') gather();
         if (song() !== sung) { sung = song(); sendSoon(); }
+        if (!ad && refused()) return look(false);
         if (!v || !m || !v.currentSrc || !m.title && !ad) return;   // while the page opens, its song has no name for a moment
         look(ad);
         prefer(); watch(); sharpen();
@@ -419,7 +421,7 @@ enum Bridge {
         post({
           kind: 'state', title: m.title, artist: m.artist, art,
           time: moment(v), duration: isFinite(v.duration) ? v.duration : ad ? 0 : length(m.title), rate: sounds ? v.playbackRate : 0,
-          next: ad ? upNext() : null, paused: stopped(v), ad, volume: (api()?.getVolume?.() ?? 100) / 100,
+          next: ad ? upNext() : null, paused: stopped(v), ad, volume: volume(),
           liked: likeBox()?.getAttribute('like-status') === 'LIKE',
           repeat: repeating(),
           hasVideo: trying || hasClip(), unsure: !v.videoWidth && !known(), paired: trying || paired(), board: board(api()?.getVideoData?.()?.video_id),
@@ -612,7 +614,7 @@ enum Bridge {
         if (!store?.subscribe || store === heeded) return;
         heeded = store;
         let last = [];
-        store.subscribe(() => { const q = queue(), now = [q?.items, q?.automixItems, q?.autoplay, q?.repeatMode]; if (now.some((x, n) => x !== last[n])) { last = now; sendSoon(); } });
+        store.subscribe(() => { refused(); const q = queue(), now = [q?.items, q?.automixItems, q?.autoplay, q?.repeatMode]; if (now.some((x, n) => x !== last[n])) { last = now; sendSoon(); } });
         sendQueue();
       };
 
@@ -680,13 +682,23 @@ enum Bridge {
       };
       const urge = () => { if (right() && video()?.paused && video().readyState > 2 && !isAd() && !trying && rested < wished) commands.play(); };
       document.addEventListener('canplay', () => { if (performance.now() - wished < 10000) urge(); }, true);
+      // Some songs YouTube does not play, or not without an account. The app is told once, and again when you press Play.
+      let refusal = null;
+      const refused = again => {
+        const r = api()?.getPlayerResponse?.(), { status = 'OK', reason = '' } = r?.playabilityStatus ?? {};
+        if (status === 'OK' || !again && location.pathname === '/') return false;   // nobody has asked yet for the song of last time
+        const d = playing();
+        if (d) post({ kind: 'state', ...named(d), video: song(), origin: origin(), duration: seconds(d.lengthText), volume: volume(), repeat: repeating(), paused: true, unsure: true });
+        if (again || r !== refusal) { refusal = r; post({ kind: 'refused', video: song() ?? '', account: status === 'LOGIN_REQUIRED', why: reason }); }
+        return true;
+      };
 
       const lanes = Array.from({ length: 10 }, () => Promise.resolve([]));
       let lane = 0;
 
       const commands = {
         covers: endpoint => { const i = lane++ % lanes.length; return lanes[i] = lanes[i].then(() => coversOf(endpoint)).catch(() => []); },
-        play: () => { release(); handlers.play ? handlers.play() : video()?.play(); },
+        play: () => { if (refused(true)) return; release(); handlers.play ? handlers.play() : video()?.play(); },
         pause: () => { rested = performance.now(); handlers.pause ? handlers.pause() : video()?.pause(); },
         next: () => { forget(); announce(1); stay(1); insist(); handlers.nexttrack?.({ action: 'nexttrack' }); },
         previous: () => { if (video()?.currentTime < 2.5) announce(-1); forget(); stay(-1); insist(); handlers.previoustrack?.({ action: 'previoustrack' }); },   // later than this, it only goes back to the start of the song
@@ -710,6 +722,7 @@ enum Bridge {
         more: (id, next) => rest(next).then(r => post({ kind: 'more', id, ...readRest(r) }), () => post({ kind: 'more', id })),
         start: async endpoint => {
           const e = JSON.parse(endpoint), w = e.watchEndpoint ?? e.watchPlaylistEndpoint, before = location.href, was = song(), at = video()?.currentTime ?? 0;
+          if (w?.videoId && w.videoId === was && refused(true)) return sendQueue();   // the page would not ask for it again
           forget(); stay(0); insist([w?.videoId]); go(e);
           await sleep(5000);
           // If nothing changed, opens the song at its normal address.

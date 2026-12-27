@@ -862,6 +862,46 @@ private func frames(_ picture: CGRect, title: Bool = false, line: Bool = false) 
     p.receive(s)
     #expect(p.artURL == card.art)
 }
+@MainActor @Test func aRefusedSongStaysAtRestAndPetuniaSaysWhy() {
+    let p = player()
+    p.receive(PageState(title: "Old", artist: "A", time: 50, duration: 100, paused: false, video: "old"))
+    var row = CatalogItem(id: 0, title: "New"); (row.artist, row.art, row.video, row.play) = ("B", "cover", "new", "endpoint")
+    p.start(row)
+    #expect(p.isPlaying && p.starting && p.trouble == nil)
+    p.refuse("new", account: true, why: "")
+    #expect(p.trouble == .account && !p.isPlaying && !p.starting && p.elapsed == 0)
+    #expect(p.title == "New" && p.artist == "B" && p.artURL == "cover" && p.videoID == "new")
+    p.trouble = nil; p.toggle(); p.refuse("new", account: true, why: "")   // Play asks again
+    #expect(p.trouble == .account && !p.isPlaying && p.title == "New")
+    var ad = PageState(title: "Shoes", artist: "Shop", time: 3, duration: 15, paused: false, ad: true); ad.next = .init(title: "New", artist: "B", art: "")
+    p.receive(ad); (row.title, row.video) = ("Third", "3"); p.start(row)
+    p.refuse("3", account: false, why: "Video unavailable")   // it was picked during an ad
+    #expect(!p.isAd && p.title == "Third" && p.trouble == .refused("Video unavailable"))
+    let member = player()
+    member.open(with: LastVisit(shelves: [], signedIn: true, avatar: ""))
+    member.refuse("new", account: true, why: "This video is private")
+    #expect(member.trouble == .refused("This video is private"))   // with an account, signing in is not the answer
+    p.receive(PageState(title: "Next", artist: "C", time: 0.1, duration: 100, paused: false, video: "next"))
+    #expect(p.trouble == nil && p.isPlaying)   // the music plays, so there is nothing to say
+}
+@MainActor @Test func petuniaSaysWhenNothingComes() async throws {
+    let p = player(); p.patience = .milliseconds(300)
+    var row = CatalogItem(id: 0, title: "New"); (row.artist, row.video, row.play) = ("B", "new", #"{"watchEndpoint":{"videoId":"new","playlistId":"mix"}}"#)
+    p.start(row)
+    try await Task.sleep(for: .milliseconds(700))
+    #expect(p.trouble == nil && p.starting)   // it may only be slow
+    try await Task.sleep(for: .milliseconds(1000))
+    #expect(p.trouble == .silence && !p.starting && p.title == "New")
+    p.receive(PageState(title: "New", artist: "B", time: 0.1, duration: 100, paused: false, video: "new"))
+    #expect(p.trouble == nil && !p.waits)   // it came after all
+    p.start("a list")
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(p.trouble == nil && !p.starting)   // the last song still plays
+    p.toggle(); p.start("a list")
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(p.trouble == .silence)
+    #expect(Player.origin(of: row.play) == ["new", "mix"] && Player.origin(of: "a list") == ["", ""])
+}
 @MainActor @Test func theClockWaitsForTheSound() async throws {
     let p = player()
     var s = PageState(title: "A", artist: "B", time: 50, duration: 200, paused: false)
