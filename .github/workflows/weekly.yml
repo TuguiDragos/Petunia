@@ -101,5 +101,5 @@ jobs:
             printf '%s' "$REPORT" | base64 -d > "$RUNNER_TEMP/report.json"
             bash .github/weekly/issue.sh catalog "$RUNNER_TEMP/report.json"
           elif [ "$BUILD" = success ]; then
-            echo "::warning::The look at YouTube Music stopped before it could say anything."
+            bash .github/weekly/issue.sh catalog stopped
           fi

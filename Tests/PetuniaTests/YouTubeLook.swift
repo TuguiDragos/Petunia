@@ -7,8 +7,9 @@ import WebKit
 /// Opens the real YouTube Music as a guest, with the code of Petunia itself.
 @MainActor final class Look {
     let engine = WebEngine(store: .nonPersistent())
-    private(set) var reached = false, tried: Set<Part> = [], cannot: Set<Part> = [], seen: [Part: Set<String>] = [:]
+    private(set) var reached = false, tried: Set<Part> = [], cannot: [Part: Set<String>] = [:], seen: [Part: Set<String>] = [:]
     private var ready = false, shelves: [CatalogSection] = [], pages: [String: CatalogPage] = [:], answered: Set<String> = [], queue: [CatalogItem] = [], state = PageState(), window: NSWindow?
+    private var ad = false, adsCame = false, adsMissed = false, adFaults: Set<String> = [], adNames: Set<String> = []
 
     init() {
         engine.onAccount = { [weak self] _, _ in self?.ready = true }
@@ -24,24 +25,31 @@ import WebKit
         engine.start()
         guard await open() else { return }
         reached = true
-        await check(.home) { await self.until(30) { self.shelves.count >= 3 && self.shelves.allSatisfy { $0.items.count > 2 } } }
+        let filled = await until(30) { shelves.count >= 3 && shelves.allSatisfy { $0.items.count > 2 } }, home = shelves.flatMap(\.items)
+        check(.home, misses: filled ? missing(from: home) : [])
         seen[.home] = await names(of: #"{"browseEndpoint":{"browseId":"FEmusic_home"}}"#).union(await parts())
 
         let ask = String(decoding: try! JSONSerialization.data(withJSONObject: ["searchEndpoint": ["query": query]]), as: UTF8.self)
         let found = await visit(ask), items = found?.sections.flatMap(\.items) ?? []
-        await check(.search) { items.count { !$0.play.isEmpty } > 3 && found?.chips.isEmpty == false }
+        check(.search, misses: items.count > 3 ? missing(from: items, others: found?.chips.isEmpty == false ? [] : ["filters"]) : [])
         seen[.search] = await names(of: ask)
-        await check(.cover) { await self.covers(items.map(\.art)) }
+        let pictures = (items + home).map(\.art).filter { !$0.isEmpty }
+        if !pictures.isEmpty { await check(.cover) { await self.covers(pictures) } }
         // The list after a song looks the same when nothing plays.
         if let song = items.first(where: { !$0.video.isEmpty })?.video { seen[.queue] = await names(of: #"{"watchEndpoint":{"videoId":"\#(song)","playlistId":"RDAMVM\#(song)"}}"#) }
 
-        // The kind of a page is in its address, which is the same in every language.
+        // The kind of a page is in its address, which is the same in every language. When Search does not lead there, Discover may.
         for (part, mark) in [(Part.album, #""MPRE"#), (.artist, #""UC"#), (.playlist, #""VL"#)] {
             var open = items.first { $0.open.contains(mark) }?.open
             for chip in found?.chips ?? [] where open == nil { open = await visit(chip.open)?.sections.flatMap(\.items).first { $0.open.contains(mark) }?.open }
-            guard let open else { continue }
-            let page = await visit(open)
-            await check(part) { page?.header?.title.isEmpty == false && (page?.sections.flatMap(\.items) ?? []).count { !$0.play.isEmpty || !$0.open.isEmpty } > (part == .album ? 0 : 2) }
+            open = open ?? home.first { $0.open.contains(mark) }?.open
+            guard let open else { if cannot[.search] == nil { check(part, misses: []) }; continue }
+            let page = await visit(open), songs = page?.sections.flatMap(\.items) ?? [], header = page?.header
+            var gone = Set<String>()
+            if header?.title.isEmpty != false { gone.insert("title") }
+            if header?.art.isEmpty != false { gone.insert("cover") }
+            if header?.play.isEmpty != false { gone.insert("Play button") }
+            check(part, misses: songs.count > (part == .album ? 0 : 2) ? missing(from: songs, pictures: part != .album, others: gone) : [])
             seen[part] = await names(of: open)
         }
 
@@ -49,27 +57,29 @@ import WebKit
         await check(.moods) { guard tiles.count > 10 else { return false }; return await !self.engine.covers(of: tiles[0].open).isEmpty }
         seen[.moods] = await names(of: genres)
 
-        if let next = found?.chips.dropFirst().first, let long = await visit(next.open), let rest = long.next.first {
-            await check(.more) { self.engine.send("more", "rest", rest); return await self.until(20) { self.answered.contains("rest") } && self.pages["rest"]?.sections.isEmpty == false }
+        if let next = found?.chips.dropFirst().first, let long = await visit(next.open), !long.sections.isEmpty {
+            await check(.more) {
+                guard let rest = long.next.first else { return false }
+                self.engine.send("more", "rest", rest)
+                return await self.until(20) { self.answered.contains("rest") } && self.pages["rest"]?.sections.isEmpty == false
+            }
         }
         await check(.lyrics) { await LyricsService.find(title: "Hello", artist: "Adele", length: 295)?.synced.isEmpty == false }
         if playing { await play() }
     }
 
-    /// Plays a clip without sound. An ad is skipped once YouTube offers the button for it.
+    /// Plays a clip without sound. Without an account, nearly every song begins with one or two ads.
     private func play() async {
-        let skip = Task {
-            while !Task.isCancelled {
-                _ = try? await self.engine.page.callJavaScript("document.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button-modern')?.click()", contentWorld: .page)
-                try? await Task.sleep(for: .milliseconds(500))
-            }
+        let watch = Task { await watchAds() }
+        defer {
+            watch.cancel()
+            if adsCame { check(.ads, misses: adsMissed ? [] : adFaults.isEmpty ? nil : adFaults); seen[.ads] = adNames }
         }
-        defer { skip.cancel() }
         engine.send("volume", 0.0); engine.send("mode", "video")
         engine.send("start", #"{"watchEndpoint":{"videoId":"4NRXx6U8ABQ","playlistId":"RDAMVM4NRXx6U8ABQ"}}"#)
-        let runs = { !self.state.ad && !self.state.paused && self.state.time > 2 && !self.state.title.isEmpty }
-        await check(.song) { await self.until(120) { runs() } }
-        guard !cannot.contains(.song) else { return }
+        let runs = { !self.ad && !self.state.ad && !self.state.paused && self.state.time > 2 && !self.state.title.isEmpty }
+        await check(.song) { await self.music(runs) }
+        guard cannot[.song] == nil else { return }
         await check(.clip) { await self.until(20) { self.state.aspect > 0 && self.state.hasVideo } }
         await check(.queue) { await self.until(20) { self.queue.count > 5 && self.queue.first(where: \.selected)?.video == self.state.video } }
         seen[.song] = await player()
@@ -88,18 +98,63 @@ import WebKit
         }
         let last = state
         engine.send("next")
-        await check(.next) { await self.until(120) { runs() && self.state.title != last.title } }
-        await check(.cover) { await self.until(10) { self.state.video != last.video && !self.state.art.isEmpty && self.state.art != last.art } }
+        await check(.next) { await self.music { runs() && self.state.title != last.title } }
+        if cannot[.next] == nil { await check(.cover) { await self.until(10) { !self.state.art.isEmpty && self.state.art != last.art } } }
         await check(.repeats) {   // a song that starts alone goes on to the next one
             let song = "JGwWNGJdvx8"
             self.engine.send("start", #"{"watchEndpoint":{"videoId":"\#(song)"}}"#)
-            guard await self.until(120, { runs() && self.state.video == song && self.queue.count > 5 }) else { return false }
+            guard await self.music({ runs() && self.state.video == song && self.queue.count > 5 }) else { return false }
             self.engine.send("repeat")
             guard await self.until(5, { self.state.repeats == .all }) else { return false }
             self.engine.send("next")
-            return await self.until(60) { runs() && self.state.video != song }
+            return await self.music { runs() && self.state.video != song }
         }
         engine.send("pause")
+    }
+    /// The player knows on its own when it plays an ad, and what it plays then is not as long as the song. Petunia has to say the same.
+    private func watchAds() async {
+        var missed = 0, silent = 0, stuck = 0
+        while !Task.isCancelled {
+            let said = await ask("""
+                const a = document.getElementById('movie_player'), v = document.querySelector('ytmusic-player video'), song = a?.getDuration?.() ?? 0, words = a?.querySelector('.video-ads');
+                const ad = a?.getPresentingPlayerType?.() === 2 || v?.duration > 0 && song > 0 && Math.abs(v.duration - song) > 3;
+                return [ad && 'an ad', v?.currentTime > 1 && 'it plays', a?.classList.contains('ad-showing') && 'ad-showing', words && 'video-ads', ...['ad-badge', 'pod-index'].filter(n => words?.querySelector(`[class*="${n}"]`)?.textContent)].filter(Boolean);
+                """)
+            ad = said.contains("an ad")
+            if ad { adsCame = true; adNames.formUnion(said.subtracting(["an ad", "it plays"])) }
+            missed = ad && !state.ad ? missed + 1 : 0
+            silent = ad && state.ad && said.contains("it plays") && said.isDisjoint(with: ["ad-badge", "pod-index"]) ? silent + 1 : 0
+            stuck = !ad && state.ad ? stuck + 1 : 0
+            if missed > 5 { adsMissed = true }   // two seconds, and an ad begins or ends in much less
+            if silent > 10 { adFaults.insert("“Sponsored” label") }
+            if stuck > 10 { adFaults.insert("way back to the song") }
+            if ad { await skip() }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+    }
+    /// Presses Skip when YouTube offers it, with a real click. The page ignores the clicks of a script.
+    private func skip() async {
+        func web(in v: NSView?) -> WKWebView? { v as? WKWebView ?? v?.subviews.lazy.compactMap { web(in: $0) }.first }
+        guard let window, let web = web(in: window.contentView), let at = (try? await engine.page.callJavaScript("""
+            const b = [...document.querySelectorAll('.video-ads [class*="skip-button"]')].find(b => b.tagName === 'BUTTON' && b.checkVisibility({ visibilityProperty: true }) && b.getBoundingClientRect().width > 5);
+            const r = b?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null;
+            """, contentWorld: .page)) as? [Double], at.count == 2 else { return }
+        let point = web.convert(NSPoint(x: at[0], y: web.isFlipped ? at[1] : web.bounds.height - at[1]), to: nil)
+        for kind in [NSEvent.EventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+            guard let e = NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
+            switch kind { case .leftMouseDown: web.mouseDown(with: e); try? await Task.sleep(for: .milliseconds(70)); case .leftMouseUp: web.mouseUp(with: e); default: web.mouseMoved(with: e) }
+        }
+    }
+    /// Waits a minute for the music. The time of the ads does not count, but they have to end.
+    private func music(_ plays: () -> Bool) async -> Bool {
+        let end = ContinuousClock.now + .seconds(600)
+        var left = 60.0
+        while !plays() {
+            if left < 0 || .now > end { return false }
+            if !ad { left -= 0.2 }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        return true
     }
 
     /// Every cover comes, and a large one is sharper than a small one. Nothing is taken from the disk, where old covers would hide a change.
@@ -113,9 +168,20 @@ import WebKit
         }
         return some.count > 3 && sharp > some.count / 2
     }
-    private func check(_ part: Part, _ works: () async -> Bool) async {
+    private func check(_ part: Part, _ works: () async -> Bool) async { check(part, misses: await works() ? nil : []) }
+    /// `nil` when it works, an empty list when nothing does.
+    private func check(_ part: Part, misses: Set<String>?) {
         tried.insert(part)
-        if await !works() { cannot.insert(part) }
+        if let misses { cannot[part] = misses }
+    }
+    /// What most of these songs and covers do not have. A single one without a picture happens on YouTube too.
+    private func missing(from items: [CatalogItem], pictures: Bool = true, others: Set<String> = []) -> Set<String>? {
+        let few = { (has: (CatalogItem) -> Bool) in items.count(where: has) * 2 <= items.count }
+        var gone = others
+        if few({ !$0.title.isEmpty }) { gone.insert("names") }
+        if pictures, few({ !$0.art.isEmpty }) { gone.insert("pictures") }
+        if few({ !$0.play.isEmpty }) { gone.insert("Play button") }
+        return gone.isEmpty ? nil : gone
     }
     private func until(_ seconds: Double, _ done: () -> Bool) async -> Bool {
         let end = ContinuousClock.now + .seconds(seconds)
@@ -176,7 +242,7 @@ import WebKit
         await ask("""
             const a = document.getElementById('movie_player'), q = document.querySelector('ytmusic-app').networkManager.store.getState().queue;
             const own = [...document.querySelectorAll('ytmusic-app, ytmusic-player-bar')].flatMap(e => [e, e.polymerController, e.inst]).find(e => e?.queue)?.queue;
-            return [...value.split(' ').filter(n => typeof a[n] === 'function'), ...['items', 'automixItems', 'autoplay', 'playbackContentMode', 'repeatMode'].filter(n => n in q),
+            return [...value.split(' ').filter(n => typeof a[n] === 'function' && !(n in HTMLElement.prototype)), ...['items', 'automixItems', 'autoplay', 'playbackContentMode', 'repeatMode'].filter(n => n in q),
                 ...['selectQueueItem', 'getItems', 'blockPlaybackAutostart'].filter(n => own && n in own)];
             """, Self.functions.joined(separator: " "))
             .union(await ask("return value.split(' ').filter(n => document.querySelector('#movie_player .' + n))", Self.classes.joined(separator: " ")))
@@ -191,11 +257,20 @@ import WebKit
     static func uses(_ name: String) -> Bool { name.split(separator: ".").allSatisfy { n in Bridge.script.firstMatch(of: try! Regex("\\b\(n)\\b")) != nil } }
 }
 
+/// The file and the line of Petunia where a name is used.
+func placeInPetunia(_ name: String) -> String? {
+    let words = name.split(separator: ".").map(String.init), folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/Petunia")
+    let files = ["Bridge.swift", "LyricsService.swift", "WebEngine.swift"].map { ($0, (try? String(contentsOf: folder.appending(path: $0), encoding: .utf8))?.components(separatedBy: "\n") ?? []) }
+    for fits in [{ (l: String) in words.allSatisfy(l.contains) }, { $0.contains(words[0]) }] {
+        for (file, lines) in files { if let n = lines.firstIndex(where: fits) { return "\(file), line \(n + 1)" } }
+    }
+    return nil
+}
+
 /// The weekly check. `PETUNIA_WATCH` is `catalog`, `play` for the music too, or `learn` to write down what is there now.
-@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["PETUNIA_WATCH"] != nil), .timeLimit(.minutes(30))) func youTubeMusicStillFits() async throws {
+@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["PETUNIA_WATCH"] != nil), .timeLimit(.minutes(60))) func youTubeMusicStillFits() async throws {
     let env = ProcessInfo.processInfo.environment, mode = env["PETUNIA_WATCH"]!, plays = mode != "catalog"
     let here = URL(filePath: #filePath).deletingLastPathComponent(), file = here.appending(path: "youtube.json")
-    let bridge = try String(contentsOf: here.appending(path: "../../Sources/Petunia/Bridge.swift"), encoding: .utf8).components(separatedBy: "\n")
     var baseline = (try? JSONDecoder().decode(Baseline.self, from: Data(contentsOf: file))) ?? Baseline()
 
     var tries: [Changes] = [], tried: Set<Part> = [], looks: [[Part: Set<String>]] = []
@@ -207,7 +282,7 @@ import WebKit
         look.close()
         guard look.reached else { continue }
         tried.formUnion(look.tried)
-        if mode == "learn" { looks.append(look.seen); print("looked at \(query), cannot: \(look.cannot.map(\.rawValue))"); continue }
+        if mode == "learn" { looks.append(look.seen); print("looked at \(query), cannot: \(look.cannot.keys.map(\.rawValue))"); continue }
         var c = baseline.changes(in: look.seen, uses: Look.uses)
         c.cannot = look.cannot
         tries.append(c)
@@ -219,11 +294,7 @@ import WebKit
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try e.encode(baseline).write(to: file)
     }
-    let report = Report(.every(tries), reached: !tries.isEmpty, tried: tried) { name in
-        let words = name.split(separator: ".").map(String.init)
-        let line = bridge.firstIndex { l in words.allSatisfy(l.contains) } ?? bridge.firstIndex { $0.contains(words[0]) }
-        return line.map { "Bridge.swift, line \($0 + 1)" }
-    }
+    let report = Report(.every(tries), reached: !tries.isEmpty, tried: tried, place: placeInPetunia)
     if let path = env["PETUNIA_REPORT"] { try JSONEncoder().encode(report).write(to: URL(filePath: path)) }
     print(report.title)
     #expect(report.level != .broken, "\(report.text)")
