@@ -2,6 +2,22 @@
 
 Every release of Petunia, newest first.
 
+## 1.1.1 (December 27, 2026)
+
+Petunia now tells you why a song does not play. Before, it only showed that it was loading, and never stopped.
+
+### Better
+
+- Without an account, YouTube sometimes wants you to sign in before it plays. Petunia now says so, and takes you to the page where you sign in.
+- When a song was removed or is not available in your country, Petunia says so, and you can go on to the next one.
+- When nothing comes from YouTube Music for 15 seconds, for example without a connection, Petunia tells you. Try Again asks for the same song.
+
+### Fixed
+
+- On macOS 27, you could see through the corners of a video.
+- While Petunia asked if you wanted to sign out or to delete a playlist, you could not quit it or install an update.
+- Without a connection, the time of a song could run although nothing played.
+
 ## 1.1.0 (December 27, 2026)
 
 Petunia is quicker and calmer. Almost every screen moves better than before.

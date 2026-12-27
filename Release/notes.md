@@ -1,11 +1,9 @@
-Petunia is quicker and calmer. Almost every screen moves better than before.
+Petunia now tells you why a song does not play. Before, it kept loading and said nothing.
 
-- With YouTube Premium, the next song starts in about 0.2 seconds.
-- Discover opens at once with what it showed last time.
-- When you move along the bar, the lyrics scroll to the right line.
-- Shuffle no longer stops the song, and a video goes on from the same second when you change its quality.
-- Repeat All and Shuffle now work with everything in Up Next.
-- Ads come and go smoothly.
-- Petunia no longer stops answering when you sign out, and it uses less memory on a long day.
+- When YouTube wants you to sign in first, Petunia takes you there.
+- When a song is not available, you can go on to the next one.
+- Without a connection, Try Again asks for the same song.
+- On macOS 27, you can no longer see through the corners of a video.
+- You can quit Petunia or install an update while it asks you something.
 
 I hope you enjoy it.
