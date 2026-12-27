@@ -1,6 +1,6 @@
 Petunia is quicker and calmer. Almost every screen moves better than before.
 
-- With YouTube Premium, the next song starts in about 0.2 seconds. It used to take over a second.
+- With YouTube Premium, the next song starts in about 0.2 seconds.
 - Discover opens at once with what it showed last time.
 - When you move along the bar, the lyrics scroll to the right line.
 - Shuffle no longer stops the song, and a video goes on from the same second when you change its quality.
