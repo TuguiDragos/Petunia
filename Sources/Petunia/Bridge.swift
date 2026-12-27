@@ -17,13 +17,13 @@ enum Bridge {
 
       const video = () => $('ytmusic-player video') || $('video');
       const api = () => $('#movie_player');
-      // Between two ads, YouTube says for a moment that there is none.
-      let lastAd = -1e9, asking = 0;
+      // Between two ads, YouTube says for a moment that there is none. After “2 of 2” there is nothing to wait for.
+      let lastAd = -1e9, asking = 0, more = true;
       const isAd = () => {
-        const n = performance.now();
+        const n = performance.now(), gap = more || videoMode ? 180 : 30;   // over a clip, the words fade before the card moves
         if (api()?.classList.contains('ad-showing')) { lastAd = n; return true; }
-        if (n - lastAd > 180) return false;
-        asking ||= setTimeout(() => { asking = 0; send(); }, 200);
+        if (n - lastAd > gap) return false;
+        asking ||= setTimeout(() => { asking = 0; send(); }, gap + 10);
         return true;
       };
       const post = m => window.webkit.messageHandlers.petunia.postMessage(m);
@@ -82,43 +82,66 @@ enum Bridge {
       const look = ad => {
         const c = document.documentElement.classList;
         if (card && !ad) {
-          if (!leaving) { hold(0); leaving = setTimeout(cleared, 1200); hand(kept ? still : null); }
+          if (!leaving) { freeze(); c.add('petunia-over'); leaving = setTimeout(cleared, 1200); hand(kept && videoMode ? still : null); }
           return;
         }
         const comes = ad && (!card || leaving);
-        if (leaving) { clearTimeout(leaving); leaving = 0; hold(74); }
+        if (leaving) { clearTimeout(leaving); leaving = 0; c.remove('petunia-over'); }
         card = ad; c.toggle('petunia-ad', ad); c.toggle('petunia-video', videoMode || ad);
-        if (comes) { if (staying) fade(); hand(videoMode && (staying || performance.now() - seen < 3000) ? shot : null); place(); cancelAnimationFrame(guarding); guard(); }
+        if (comes) { if (staying) fade(); hand(videoMode && (staying || performance.now() - seen < 3000) ? shot : null); if (!behind.width) canvases(true); place(); cancelAnimationFrame(guarding); guard(); }
       };
       // Sends the last picture to the app, which moves it while the page changes its size.
       const hand = c => post({ kind: 'still', jpeg: c ? c.toDataURL('image/jpeg', 0.85).split(',')[1] : '' });
       // The app says when the card is gone. Without a window, the time above decides.
       const cleared = () => {
         if (!leaving) return;
-        clearTimeout(leaving); leaving = 0; card = kept = false; veil.remove(); look(isAd());
+        clearTimeout(leaving); leaving = 0; card = kept = frozen = false; more = true; words = null;
+        veil.remove(); behind.remove(); canvases(false); document.documentElement.classList.remove('petunia-over'); look(isAd());
       };
-      // YouTube clears the picture a moment before an ad ends, so the last one covers the gap. It never covers Sponsored and Skip.
-      const still = document.createElement('canvas'), veil = document.createElement('div');
-      still.style.cssText = 'display:block;width:100vw;height:calc(100vh - 74px);object-fit:contain';
-      veil.append(still);
-      let kept = false, guarding = 0, drawn = { at: -1, when: 0 };
-      const hold = strip => {
-        if (!kept) return;
-        veil.style.cssText = `position:fixed;left:0;top:0;right:0;bottom:${strip}px;background:#000;z-index:2147483647;overflow:hidden`;
-        if (!veil.isConnected) document.body.append(veil);
+      // YouTube takes away the picture and the words of an ad before anything else is there. A copy of both, as they were last, fades into what comes.
+      const PICTURE = 'position:absolute;left:0;top:0;width:100%;height:calc(100% - 74px)';
+      const behind = document.createElement('canvas'), still = document.createElement('canvas'), strip = document.createElement('div'), veil = document.createElement('div');
+      const canvases = on => { for (const c of [behind, still]) { c.width = on ? 1280 : 0; c.height = on ? 720 : 0; } };   // without a size they take no memory
+      canvases(false);
+      behind.style.cssText = still.style.cssText = PICTURE;   // the first one lies behind the video, which can vanish at any time
+      strip.style.cssText = 'position:absolute;left:0;bottom:0;width:100%;height:74px;overflow:hidden;background:#000';
+      veil.style.cssText = 'position:fixed;inset:0;z-index:2147483647'; veil.inert = true; veil.append(still, strip);
+      let kept = false, frozen = false, words = null, guarding = 0, drawn = { at: -1, when: 0 };
+      const dim = (e, time) => { if (e) Object.assign(e.style, { transition: `opacity ${time}s ease`, opacity: '0' }); };
+      const freeze = () => {
+        if (!kept || frozen) return;
+        frozen = true;
+        still.getContext('2d').drawImage(behind, 0, 0);
+        strip.replaceChildren(...words ? [words] : []);
+        Object.assign(veil.style, { transition: 'none', opacity: '1' });
+        document.body.append(veil); veil.getBoundingClientRect();
+        dim($('[class*="skip-or-preview"]', strip), 0.2);   // it cannot be pressed any more
+        const row = words; setTimeout(() => { if (frozen && !api()?.classList.contains('ad-showing')) dim(row, 0.2); }, 10);
       };
+      const thaw = () => {
+        frozen = false; words = null;
+        dim(veil, 0.3); setTimeout(() => { if (!frozen) veil.remove(); }, 320);
+      };
+      const talk = () => api()?.querySelector('.video-ads'), silent = new MutationObserver(() => { if (card && !leaving && !talk()?.firstElementChild) freeze(); });
+      let heard = null;
       const guard = () => {
         if (!card || leaving) return;
         guarding = requestAnimationFrame(guard);
-        const v = video(), r = v?.getBoundingClientRect();
+        const v = video(), r = v?.getBoundingClientRect(), t = talk(), n = performance.now();
+        if (t !== heard) { heard = t; silent.disconnect(); if (t) silent.observe(t, { childList: true }); }
         const there = v?.videoWidth && v.readyState > 1 && !v.ended && Math.abs(r.x) < 3 && Math.abs(r.y) < 3 && Math.abs(r.width - innerWidth) < 5;
-        if (!there) return hold(74);
-        if (veil.isConnected) { if (v.currentTime < 0.2) return; veil.remove(); }
-        const n = performance.now();
+        if (!there) return freeze();
+        if (frozen) { if (v.currentTime > (t?.firstElementChild ? 0.05 : 0.6)) thaw(); return; }
         if (v.currentTime === drawn.at || n - drawn.when < 90) return;
         drawn = { at: v.currentTime, when: n };
-        still.width = 960; still.height = Math.round(960 * v.videoHeight / v.videoWidth);
-        still.getContext('2d').drawImage(v, 0, 0, still.width, still.height); kept = true;
+        const c = behind.getContext('2d'), scale = Math.min(1280 / v.videoWidth, 720 / v.videoHeight), w = v.videoWidth * scale, h = v.videoHeight * scale;
+        c.fillRect(0, 0, 1280, 720); c.drawImage(v, (1280 - w) / 2, (720 - h) / 2, w, h); kept = true;
+        if (behind.nextElementSibling !== v) v.before(behind);
+        if (!t?.firstElementChild) return;
+        // The player without its content, because the style of the words depends on it.
+        words = api().cloneNode(false); words.removeAttribute('id'); words.append(t.cloneNode(true));
+        words.style.cssText = 'position:absolute;left:0;bottom:0;width:100vw;height:100vh;background:none';
+        const [now, all] = ($('[class*="ad-badge"], [class*="pod-index"]', t)?.textContent.match(/\d+/g) ?? []).map(Number); more = !(now >= all);
       };
       // Between two clips, the last picture moves aside and fades into the new one. Never over an ad.
       const farewell = document.createElement('div'), parting = document.createElement('canvas');
@@ -126,10 +149,12 @@ enum Bridge {
       parting.style.cssText = 'display:block;width:100%;height:100%;object-fit:cover';
       farewell.append(parting);
       let staying = 0;
+      // For the app, exactly as it is on screen now, halfway aside.
       const fade = () => {
-        shot.width = parting.width; shot.height = parting.height;
-        const x = shot.getContext('2d');
-        x.fillRect(0, 0, shot.width, shot.height); x.globalAlpha = 0.3; x.drawImage(parting, 0, 0); x.globalAlpha = 1;
+        const now = getComputedStyle(parting), m = new DOMMatrix(now.transform), w = shot.width = parting.width, h = shot.height = parting.height, x = shot.getContext('2d');
+        x.fillRect(0, 0, w, h); x.globalAlpha = Number(now.opacity);
+        x.setTransform(m.a, 0, 0, m.a, w / 2 * (1 - m.a) + m.e * w / innerWidth, h / 2 * (1 - m.a)); x.drawImage(parting, 0, 0);
+        x.resetTransform(); x.globalAlpha = 1;
       };
       const song = () => api()?.getVideoData?.()?.video_id;
       const visible = v => videoMode && !isAd() && v?.videoWidth && v.readyState > 1;
@@ -169,9 +194,10 @@ enum Bridge {
           const w = video(), t = w?.currentTime ?? 0, moves = w?.readyState > 2 && t > 0.05 && comes(t) && (w.videoWidth || known() && !paired() && !hasClip()), ends = isAd() || !videoMode;
           if (!ends && !moves && performance.now() - since < 8000) { staying = requestAnimationFrame(wait); return; }
           staying = 0; send(); post({ kind: 'moves' });
-          if (ends) return farewell.remove();
+          const gone = () => { farewell.remove(); parting.width = parting.height = 0; };
+          if (ends) return gone();
           farewell.style.transition = 'opacity .45s ease'; farewell.style.opacity = '0';
-          setTimeout(() => { if (!staying) farewell.remove(); }, 500);
+          setTimeout(() => { if (!staying) gone(); }, 500);
         };
         cancelAnimationFrame(staying); staying = requestAnimationFrame(wait);
       };
@@ -352,10 +378,11 @@ enum Bridge {
       const send = () => {
         const v = video(), m = ms.metadata, ad = isAd(), sounds = v?.readyState > 2 && !v.seeking;   // without data, the sound stands still
         if (api() && api() !== watched) { watched = api(); watcher.disconnect(); watcher.observe(watched, { attributeFilter: ['class'] }); }
-        look(ad); follow();
-        heed();
+        if (ad) look(true);
+        follow(); heed();
         if (song() !== sung) { sung = song(); sendSoon(); }
         if (!v || !m || !v.currentSrc || !m.title && !ad) return;   // while the page opens, its song has no name for a moment
+        look(ad);
         prefer(); watch(); sharpen();
         const art = m.artwork?.[m.artwork.length - 1]?.src ?? '';
         post({
@@ -708,7 +735,8 @@ enum Bridge {
         #movie_player, html:not(.petunia-ad) * { cursor: default !important; }
         /* Ads: below the video the card has a 74 px strip for Sponsored and Skip. Nothing is hidden or covered. */
         html.petunia-ad ytmusic-player { border-radius: 20px !important; overflow: hidden !important; background: rgb(22 23 28) !important; }
-        html.petunia-ad ytmusic-player video { height: calc(100% - 74px) !important; background: #000; }`;
+        html.petunia-ad ytmusic-player video { height: calc(100% - 74px) !important; }
+        html.petunia-over ytmusic-player-page, html.petunia-over ytmusic-player-page * { visibility: hidden !important; }   /* the song that comes next would show through the card that fades */`;
       const attach = () => (document.head ?? document.documentElement).append(style);
       document.head ? attach() : document.addEventListener('DOMContentLoaded', attach, { once: true });
     })();

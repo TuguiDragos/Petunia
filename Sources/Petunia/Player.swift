@@ -333,7 +333,7 @@ func clock(_ seconds: Double) -> String {
         if s.duration == 0, s.title + "\n" + s.artist == trackKey { s.duration = duration }   // while a clip loads again, its length is not known
         // The length changes together with the time, or the bar would show the wrong place for a moment.
         if duration != s.duration { duration = s.duration }
-        if !s.ad, s.time < 1.5, elapsed > 3, s.title + "\n" + s.artist == trackKey { lap += 1 }
+        if s.time < 1.5, elapsed > 3, s.title + "\n" + s.artist == trackKey { lap += 1 }
         if s.ad || s.title + "\n" + s.artist != trackKey { sought = nil }
         if let time = reached(s.time) { s.time = time } else if let sought { (s.time, s.rate) = (sought.time, 0) }
         // Very small corrections would make the text shake.

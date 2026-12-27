@@ -545,6 +545,14 @@ private func sheet(_ at: (Int) -> Int) -> Data {
     at(0.3, "Two"); #expect(p.lap == first + 2)
 }
 
+@MainActor @Test func theBarStartsAnewWithTheSecondAdToo() {
+    let p = player()
+    func ad(_ time: Double) { p.receive(PageState(title: "Detergent", artist: "Company", time: time, duration: 15, ad: true, next: .init(title: "One", artist: "A", art: ""))) }
+    ad(2); ad(14.8); let first = p.lap
+    ad(0); #expect(p.lap == first + 1)
+    ad(1); #expect(p.lap == first + 1)
+}
+
 @MainActor @Test func theBarKeepsItsLengthWhileAClipLoadsAgain() {
     let p = player()
     var s = PageState(title: "One", artist: "A", time: 90, duration: 240, paused: false)

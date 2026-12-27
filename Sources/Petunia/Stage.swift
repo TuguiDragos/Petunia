@@ -118,6 +118,7 @@ struct StageView: View {
     @State private var stillness: Task<Void, Never>?
     @State private var adCard = false
     @State private var adShown = 0.0
+    @State private var adMode = Mode.discover   // the screen that the card has its place for
     @State private var clipShown = 1.0
     @State private var carried: NSImage?   // a picture that moves between the clip and the card while the page gets ready
     @State private var asCard = 0.0   // 0 in the place of the clip, 1 in the card
@@ -157,7 +158,11 @@ struct StageView: View {
             .onChange(of: player.adPlaced) { if player.adPlaced { showAd() } }
             .onChange(of: player.clipReturns) { showClip() }
             .onChange(of: player.reloads) { if !player.isAd { withAnimation(.smooth(duration: 0.2)) { clipShown = 0 }; showSoon() } }
-            .onChange(of: AdCard.place(mode)) { if player.isAd { carried = nil; adShown = 0; player.placeAd(); wait() } }
+            .onChange(of: AdCard.place(mode)) {
+                guard player.isAd else { return }
+                carried = nil
+                withAnimation(.smooth(duration: 0.14)) { adShown = 0 } completion: { if player.isAd { atOnce { adMode = player.mode }; player.placeAd(); wait() } }
+            }
             .frame(minWidth: 1210, minHeight: 788 - 52)   // the size of the window without the toolbar
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { _ in
                 player.visible = NSApp.windows.contains { $0.frame.width > 200 && $0.isVisible && $0.occlusionState.contains(.visible) }
@@ -248,10 +253,9 @@ struct StageView: View {
 
     /// The page plays the sound and stays hidden. Only clips and ads are shown.
     @ViewBuilder private var page: some View {
-        let mode = player.mode
         if let e = player.engine {
             GeometryReader { g in
-                let clip = ClipFrame(g.size, screen: screen, aspect: player.videoAspect, full: full, queue: player.queueOpen, alone: alone), card = AdCard.frame(mode, in: g.size)
+                let clip = ClipFrame(g.size, screen: screen, aspect: player.videoAspect, full: full, queue: player.queueOpen, alone: alone), card = AdCard.frame(adMode, in: g.size)
                 let framed = inClip && !adCard, o = g.frame(in: .global).origin, flying = framed ? flight : nil
                 let r = flying.map { $0.rect.offsetBy(dx: -o.x, dy: -o.y) } ?? (adCard ? card : framed ? clip.shown : CGRect(origin: .zero, size: clip.page))
                 let scale = adCard && carried == nil ? 0.9 + 0.1 * adShown : 1
@@ -260,6 +264,7 @@ struct StageView: View {
                     .scaleEffect(scale, anchor: UnitPoint(x: r.midX / max(g.size.width, 1), y: r.midY / max(g.size.height, 1)))
                     .background { if adCard { AdCard.shadow.frame(width: r.width, height: r.height).opacity(adShown).scaleEffect(scale).position(x: r.midX, y: r.midY) } }
             }
+            .transaction(value: adCard) { $0.animation = nil }   // it goes into the card at once, before it can be seen
             .ignoresSafeArea().opacity(player.minimized ? 0 : 1).zIndex(adCard ? 2 : inClip ? 0.55 : -1)
             .allowsHitTesting(player.isAd).accessibilityHidden(!player.isAd)   // clicks on the clip go to the app, clicks on an ad go to the page
         }
@@ -352,15 +357,13 @@ struct StageView: View {
     private func ad(_ on: Bool) {
         if on {
             guard !adCard else { return player.adPlaced ? showAd() : wait() }
-            // Nothing may cover an ad, not even a picture on its way to the clip.
-            if flight != nil { flights += 1; land(on: spot(player.mode)) }
-            clipShown = 1
-            adShown = 0; adCard = true
-            carry(to: 1)
+            // Nothing may cover an ad, not even a picture on its way to the clip. Next to the card it flies on.
+            if flight != nil, player.mode == .video { flights += 1; land(on: .clip) }
+            atOnce { clipShown = 1; adShown = 0; adMode = player.mode; adCard = true; carry(to: 1) }
             if player.adPlaced { showAd() } else { wait() }
         } else if adCard, player.mode == .video, player.still != nil {
-            adCard = false; clipShown = 0; adShown = 0; player.clearAd()
-            carry(to: 0)
+            atOnce { adCard = false; clipShown = 0; adShown = 0; carry(to: 0) }
+            player.clearAd()
             showSoon()
         } else if adCard {
             withAnimation(.smooth(duration: 0.35)) { adShown = 0 } completion: {
@@ -370,6 +373,11 @@ struct StageView: View {
         }
     }
 
+    /// The page is replaced by its last picture. If it faded, you would see both.
+    private func atOnce(_ change: () -> Void) {
+        var t = Transaction(); t.disablesAnimations = true
+        withTransaction(t, change)
+    }
     private func carry(to place: Double) {
         turns += 1
         carried = player.mode == .video && !reduceMotion ? player.still : nil
