@@ -979,11 +979,28 @@ private struct QueueSkeleton: View {
     }
 }
 
+private struct ListFinder: NSViewRepresentable {
+    let found: (NSScrollView?) -> Void
+    func makeNSView(context: Context) -> NSView { let v = NSView(); Task { found(v.enclosingScrollView) }; return v }
+    func updateNSView(_ v: NSView, context: Context) {}
+}
+private extension NSScrollView {
+    /// SwiftUI moves a list in a fifth of a second and stops at once. This slows down.
+    func glide(to y: CGFloat) {
+        let end = max(0, (documentView?.frame.height ?? 0) - contentView.bounds.height), to = NSPoint(x: 0, y: min(max(y, 0), end))
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { contentView.scroll(to: to); return reflectScrolledClipView(contentView) }
+        NSAnimationContext.runAnimationGroup { c in
+            c.duration = 0.55; c.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 0, 0.1, 1)
+            contentView.animator().setBoundsOrigin(to)
+        } completionHandler: { Task { @MainActor in self.reflectScrolledClipView(self.contentView) } }
+    }
+}
+
 struct QueuePanel: View {
     @Environment(Player.self) private var player
     @Namespace private var list
     @State private var sight = Sight()
-    private final class Sight { var seen = CGRect.zero }   // the part of the list on screen
+    private final class Sight { var seen = CGRect.zero, settles = ContinuousClock.now; weak var list: NSScrollView? }   // the part of the list on screen
     private static let edge: CGFloat = 12, row: CGFloat = 54, first = UnitPoint(x: 0.5, y: 0.02)
     var body: some View {
         let now = player.queue.firstIndex { $0.id == player.inQueue }, first = now.map { player.queue[$0].item.id } ?? 0
@@ -1005,16 +1022,19 @@ struct QueuePanel: View {
                                     QueueRow(item: row.item, now: row.id == player.inQueue, list: list).transition(.dealt(row.item.id - first))
                                 }
                             }
-                            .padding(.horizontal, 8).padding(.vertical, Self.edge)
+                            .padding(.horizontal, 8).padding(.vertical, Self.edge).background { ListFinder { sight.list = $0 } }
                         }
                         .scrollIndicators(.never)
                         .onScrollGeometryChange(for: CGRect.self) { $0.visibleRect } action: { sight.seen = $1 }
                         .onAppear { proxy.scrollTo(player.inQueue, anchor: Self.first) }
-                        // The list moves only when the song that is playing is out of view, also when YouTube has moved it there.
-                        .onChange(of: now) {
-                            guard let now, let id = player.inQueue else { return }
+                        // When YouTube moves the song up, the rows take their places first, and then the list goes after it.
+                        .onChange(of: player.queue.map(\.id)) { sight.settles = .now + .seconds(0.2) }
+                        .task(id: now) {
+                            try? await Task.sleep(until: max(sight.settles, .now + .milliseconds(30)))
+                            guard !Task.isCancelled, let now else { return }
+                            // The list moves only when the song that is playing is out of view.
                             let top = Self.edge + Self.row * CGFloat(now)
-                            if top < sight.seen.minY || top + Self.row > sight.seen.maxY { withAnimation(Player.turn) { proxy.scrollTo(id, anchor: Self.first) } }
+                            if top < sight.seen.minY || top + Self.row > sight.seen.maxY { sight.list?.glide(to: top - Self.edge) }
                         }
                     }
                     .mask { VStack(spacing: 0) { fade(.bottom); Rectangle(); fade(.top) } }.padding(.bottom, 8)
