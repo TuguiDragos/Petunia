@@ -225,7 +225,7 @@ struct ShelfNames: View {
                     .buttonStyle(PressStyle()).accessibilityAddTraits(s.id == picked ? .isSelected : []).onHover { hover(s.id, $0) }
                     .modifier(Fan(names: names, first: first, way: middle - first.midX, place: place(n))).placed(s.id)
                     .animation(.fits) { $0.opacity(fits ? 1 : 0) }.allowsHitTesting(fits).accessibilityHidden(!fits)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths[n] = $0 }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in withAnimation(names == .all && widths[n] != nil ? .smooth : nil) { widths[n] = w } }   // another name, and the row finds its middle again
                     .geometryGroup()   // without this, a name that fades or is pressed would move on its own
             }
         }
