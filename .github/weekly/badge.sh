@@ -26,7 +26,7 @@ if [ "${2:-}" = show ]; then echo "$new"; exit; fi
 says=$(jq -r '.label + ". " + .message' <<< "$new")
 old=$(gh api "repos/$repo/contents/$path?ref=main" 2> /dev/null) || old='{}'   # not there yet
 if [ "$(jq -r '.content // ""' <<< "$old" | base64 -d)" = "$new" ]; then echo "the badge says it already: $says"; exit; fi
-jq -n --arg message "$says"$'\n\n'"Co-authored-by: Țugui Dragoș <106971487+TuguiDragos@users.noreply.github.com>" --arg content "$(base64 <<< "$new" | tr -d '\n')" \
+jq -n --arg message "$says"$'\n\n'"Co-authored-by: Țugui Dragoș <contact@tuguidragos.com>" --arg content "$(base64 <<< "$new" | tr -d '\n')" \
   --argjson old "$old" '{branch: "main", message: $message, content: $content} + ($old | {sha} | with_entries(select(.value)))' |
   gh api -X PUT "repos/$repo/contents/$path" --input - > /dev/null
 echo "the badge says: $says"
