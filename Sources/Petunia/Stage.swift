@@ -527,10 +527,12 @@ struct SongLayout {
     static let queue: CGFloat = 376
     /// How far Up Next goes up, to the middle, when the toolbar is gone.
     static let rise = (52 + 16 - Dock.foot) / 2
+    /// What the menus and the player take from the height.
+    static let top: CGFloat = 60, foot: CGFloat = 130
     let card: CGRect, cover: CGFloat, beside: CGRect
 
     init(_ size: CGSize, hasCompany: Bool, queue: Bool) {
-        let top: CGFloat = 60, height = size.height - top - 130
+        let top = Self.top, height = size.height - top - Self.foot
         let middle = Dock.span(size.width, queue: queue).middle
         cover = hasCompany ? 300 : 430
         card = hasCompany ? CGRect(x: 72, y: top, width: cover, height: height) : CGRect(x: middle - 285, y: top, width: 570, height: height)

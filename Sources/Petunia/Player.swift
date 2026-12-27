@@ -628,6 +628,13 @@ func clock(_ seconds: Double) -> String {
         setAnchor(t, rate: 0)
         engine?.send("seek", t)
     }
+    /// Where a long jump on the bar goes. The words get ready for it first, so that they can scroll there.
+    private(set) var aim: Double?
+    func jump(to t: Double) {
+        guard mode == .lyrics, lyricsShown, !lyrics.isEmpty else { scrub = nil; return seek(t) }
+        aim = t
+        Task { try? await Task.sleep(for: .milliseconds(24)); (aim, scrub) = (nil, nil); seek(t) }
+    }
     /// After a jump, the page still sends the old time for a moment. This keeps the lyrics from going back.
     private func reached(_ time: Double) -> Double? {
         guard let s = sought else { return time }

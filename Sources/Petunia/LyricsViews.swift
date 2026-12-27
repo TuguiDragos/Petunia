@@ -72,19 +72,28 @@ struct LyricsColumn: View {
     /// The line you have just picked, and where the lines were. The lines on the way are drawn from the start, so none shows up late.
     @State private var picked: Pick?
     private struct Pick: Equatable { let line: Int, from: Double }
+    /// A long jump on the bar. The lines in the middle of the way are left out, so the others scroll past without a gap.
+    @State private var trip: Trip?
+    private struct Trip: Equatable {
+        let from: Int, to: Int
+        var skipped: Range<Int> { min(from, to) + 5 ..< max(from, to) - 4 }   // just out of sight at both ends
+    }
     @State private var turns = 0
 
     var body: some View {
         GeometryReader { g in
             // Letters have one size. In a narrow column everything is drawn smaller, because that can be animated.
             let size: CGFloat = 38, small: CGFloat = width < 520 ? 0.79 : 1, gap = size * 0.62, current = player.lineIndex ?? 0
-            let tops = player.lyrics.indices.reduce(into: [0.0]) { $0.append($0.last! + ((heights[$1] ?? Self.height(rows: breaks(player.lyrics[$1], size, width / small).count + 1, size)) + gap) * small) }
-            let last = tops.count - 1, at = min(current, last), high = g.size.height - (alone ? 0 : 110), tall = tops[min(at + 1, last)] - tops[at] - gap * small, place = alone ? (high - tall) / 2 : high * 0.38
-            let looking = held != nil, shift = held ?? place - tops[at], shifts: [Double] = [shift] + (picked.map { [$0.from, place - tops[min($0.line, last)]] } ?? [])
+            let skipped = trip?.skipped ?? 0..<0
+            let tops = player.lyrics.indices.reduce(into: [0.0]) { $0.append($0.last! + (skipped.contains($1) ? 0 : ((heights[$1] ?? Self.height(rows: breaks(player.lyrics[$1], size, width / small).count + 1, size)) + gap) * small)) }
+            // The line that is sung is in the middle of the room between the menus and the player, next to the cover.
+            let room = alone ? 0...g.size.height : SongLayout.top...max(g.size.height - SongLayout.foot, SongLayout.top + 1)
+            let last = tops.count - 1, at = min(current, last), tall = tops[min(at + 1, last)] - tops[at] - gap * small, place = (room.lowerBound + room.upperBound - tall) / 2
+            let looking = held != nil, shift = held ?? place - tops[at], shifts: [Double] = [shift] + (picked.map { [$0.from, place - tops[min($0.line, last)]] } ?? []) + (trip.map { [place - tops[min($0.from, last)], place - tops[min($0.to, last)]] } ?? [])
             ZStack(alignment: .topLeading) {
                 ForEach(Array(player.lyrics.enumerated()), id: \.offset) { i, line in
-                    let top = tops[i], y = top + shift, d = abs(i - current), seen = Self.seen(y + (tops[i + 1] - top) / 2, of: high, alone)
-                    if shifts.contains(where: { top + $0 > -260 && top + $0 < high + 160 }) { Button { turns = 0; picked = Pick(line: i, from: shift) } label: {
+                    let top = tops[i], y = top + shift, d = abs(i - current), seen = Self.seen(y + (tops[i + 1] - top) / 2, in: room)
+                    if !skipped.contains(i), shifts.contains(where: { top + $0 > room.lowerBound - 260 && top + $0 < room.upperBound + 160 }) { Button { turns = 0; picked = Pick(line: i, from: shift) } label: {
                         ZStack(alignment: .topLeading) {
                             KaraokeLine(line: line, time: -1, size: size, width: width / small)
                                 .overlay(alignment: .topLeading) {
@@ -100,14 +109,24 @@ struct LyricsColumn: View {
                     .blur(radius: looking || d < 2 || seen == 0 ? 0 : min(Double(d - 1) * 0.9, 3.5))
                     .opacity((i == current ? 1 : looking ? 0.9 : max(0.45, 1.1 - Double(d) * 0.14)) * seen)
                     .offset(y: y)
-                    .animation(reduceMotion ? nil : .spring(duration: 0.75, bounce: 0.1).delay(i > current ? min(Double(i - current), 7) * 0.045 : 0), value: current)
+                    .animation(reduceMotion ? nil : trip != nil ? .smooth(duration: 0.9) : .spring(duration: 0.75, bounce: 0.1).delay(i > current ? min(Double(i - current), 7) * 0.045 : 0), value: current)
                     .transition(.after) }
                 }
             }
             .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
-            .overlay { Wheel { look(at: min(max(shift + $0, place - tops[last] + 80), place + 80)) } }
+            .overlay { Wheel { if trip == nil { look(at: min(max(shift + $0, place - tops[last] + 80), place + 80)) } } }
         }
-        .onChange(of: player.lyrics) { heights = [:]; held = nil; picked = nil }
+        .onChange(of: player.lyrics) { heights = [:]; held = nil; picked = nil; trip = nil }
+        .onChange(of: player.aim) {
+            guard let t = player.aim, held == nil, trip == nil, !reduceMotion else { return }
+            let from = player.lineIndex ?? 0, to = Player.line(at: t, in: player.lyrics, now: nil) ?? 0
+            if abs(to - from) > 10 { trip = Trip(from: from, to: to) }
+        }
+        .task(id: trip) {
+            guard trip != nil else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            if !Task.isCancelled { trip = nil }
+        }
         .task(id: picked) {
             guard let picked, player.lyrics.indices.contains(picked.line) else { return }
             try? await Task.sleep(for: .milliseconds(20))
@@ -123,8 +142,8 @@ struct LyricsColumn: View {
     }
 
     /// Lines fade towards the top and the bottom. Each fades by itself, because one mask over all of them makes the movement slow.
-    private static func seen(_ y: Double, of height: Double, _ alone: Bool) -> Double {
-        let at = y / max(height, 1), part = min(max(min((at - 0.05) / 0.17, alone ? (0.95 - at) / 0.17 : (0.93 - at) / 0.2), 0), 1)
+    private static func seen(_ y: Double, in room: ClosedRange<CGFloat>) -> Double {
+        let at = (y - room.lowerBound) / (room.upperBound - room.lowerBound), part = min(max(min(at - 0.05, 0.95 - at) / 0.17, 0), 1)
         return part * part * (3 - 2 * part)
     }
     private static func height(rows: Int, _ size: CGFloat) -> CGFloat {

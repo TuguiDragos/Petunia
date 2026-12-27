@@ -100,7 +100,7 @@ struct PositionBar: View {
             .clipShape(.capsule).frame(height: active ? 10 : 6).frame(maxHeight: .infinity).contentShape(.rect)
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { player.scrub = min(max(0, $0.location.x / g.size.width), 1) * player.duration }
-                .onEnded { _ in if let t = player.scrub { player.scrub = nil; player.seek(t) } })
+                .onEnded { _ in if let t = player.scrub { player.jump(to: t) } })
         }
         .onHover { hovering = $0 }.animation(.smooth(duration: 0.2), value: active)
         .allowsHitTesting(!player.isAd && player.hasTrack)
