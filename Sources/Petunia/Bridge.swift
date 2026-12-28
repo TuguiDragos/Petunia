@@ -570,14 +570,19 @@ enum Bridge {
       };
 
       const server = () => $('ytmusic-app')?.networkManager;
-      const rest = continuation => server().fetch('/browse', { continuation });
+      // Search gives the rest of a list only at its own address, so its keys carry it.
+      const found = page => ({ ...page, next: page.next.map(k => k + ' /search') });
+      const rest = async key => {
+        const [continuation, from] = key.split(' '), { page, same } = readRest(await server().fetch(from ?? '/browse', { continuation }));
+        return { page: from ? found(page) : page, same };
+      };
       const account = () => server().fetch('/account/account_menu', {});
       const visit = async endpoint => {
         // The address of your own channel is only in the account menu.
         const e = endpoint === 'channel' ? { browseEndpoint: { browseId: find(await account(), 'browseId').find(id => id.startsWith('UC')) } } : JSON.parse(endpoint);
-        if (e.searchEndpoint) return readPage(await server().fetch('/search', { query: e.searchEndpoint.query, params: e.searchEndpoint.params }));
+        if (e.searchEndpoint) return found(readPage(await server().fetch('/search', { query: e.searchEndpoint.query, params: e.searchEndpoint.params })));
         if (e.browseEndpoint) return readPage(await server().fetch('/browse', { browseId: e.browseEndpoint.browseId, params: e.browseEndpoint.params }));
-        return readRest(await rest(ticket(e, true))).page;
+        return (await rest(ticket(e, true))).page;
       };
 
       // New playlists are private.
@@ -642,7 +647,7 @@ enum Bridge {
         if (signedIn) account().then(m => post({ kind: 'account', signedIn: true, avatar: biggest(find(m, 'accountPhoto')[0]?.thumbnails) })).catch(() => {});
         begin();   // on a busy Mac this can come first
         for (let i = 0, failed = 0; location.pathname === '/' && (following || !shelves.length) && i < 10 && failed < 5;) {
-          try { addShelves(following ? readRest(await rest(following)).page : await visit('{"browseEndpoint":{"browseId":"FEmusic_home"}}')); i++; }
+          try { addShelves(following ? (await rest(following)).page : await visit('{"browseEndpoint":{"browseId":"FEmusic_home"}}')); i++; }
           catch { await sleep(500 * ++failed); }
         }
         if (following) addShelves({ sections: [], next: [] });
@@ -720,7 +725,7 @@ enum Bridge {
           return JSON.stringify({ written: best.kind !== 'asr', events: events.filter(e => e.segs && !e.aAppend).map(e => [e.tStartMs / 1000, e.segs.map(s => [(s.tOffsetMs ?? 0) / 1000, s.utf8 ?? ''])]) });
         },
         visit: (id, endpoint) => visit(endpoint).then(page => post({ kind: 'page', id, page }), () => post({ kind: 'page', id })),
-        more: (id, next) => rest(next).then(r => post({ kind: 'more', id, ...readRest(r) }), () => post({ kind: 'more', id })),
+        more: (id, next) => rest(next).then(r => post({ kind: 'more', id, ...r }), () => post({ kind: 'more', id })),
         start: async endpoint => {
           const e = JSON.parse(endpoint), w = e.watchEndpoint ?? e.watchPlaylistEndpoint, before = location.href, was = song(), at = video()?.currentTime ?? 0;
           if (w?.videoId && w.videoId === was && refused(true)) return sendQueue();   // the page would not ask for it again

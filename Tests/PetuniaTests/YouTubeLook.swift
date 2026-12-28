@@ -8,14 +8,14 @@ import WebKit
 @MainActor final class Look {
     let engine = WebEngine(store: .nonPersistent())
     private(set) var reached = false, tried: Set<Part> = [], cannot: [Part: Set<String>] = [:], seen: [Part: Set<String>] = [:]
-    private var ready = false, shelves: [CatalogSection] = [], pages: [String: CatalogPage] = [:], answered: Set<String> = [], queue: [CatalogItem] = [], state = PageState(), window: NSWindow?
+    private var ready = false, shelves: [CatalogSection] = [], pages: [String: CatalogPage] = [:], answered: Set<String> = [], continued: Set<String> = [], queue: [CatalogItem] = [], state = PageState(), window: NSWindow?
     private var ad = false, adsCame = false, adsMissed = false, adFaults: Set<String> = [], adNames: Set<String> = []
 
     init() {
         engine.onAccount = { [weak self] _, _ in self?.ready = true }
         engine.onShelves = { [weak self] s, _ in self?.shelves = s }
         engine.onPage = { [weak self] id, p in self?.pages[id] = p; self?.answered.insert(id) }
-        engine.onMore = { [weak self] id, p, _ in self?.pages[id] = p; self?.answered.insert(id) }
+        engine.onMore = { [weak self] id, p, same in self?.pages[id] = p; self?.answered.insert(id); if same { self?.continued.insert(id) } }
         engine.onQueue = { [weak self] in self?.queue = $0 }
         engine.onState = { [weak self] in self?.state = $0 }
     }
@@ -61,7 +61,7 @@ import WebKit
             await check(.more) {
                 guard let rest = long.next.first else { return false }
                 self.engine.send("more", "rest", rest)
-                return await self.until(20) { self.answered.contains("rest") } && self.pages["rest"]?.sections.isEmpty == false
+                return await self.until(20) { self.answered.contains("rest") } && self.continued.contains("rest") && self.pages["rest"]?.sections.isEmpty == false   // the same list, and not something else
             }
         }
         await check(.lyrics) { await LyricsService.find(title: "Hello", artist: "Adele", length: 295)?.synced.isEmpty == false }
