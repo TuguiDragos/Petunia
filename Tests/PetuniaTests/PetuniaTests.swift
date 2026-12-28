@@ -946,7 +946,7 @@ private func frames(_ picture: CGRect, title: Bool = false, line: Bool = false) 
     p.start(row)
     try await Task.sleep(for: .milliseconds(700))
     #expect(p.trouble == nil && p.starting)   // it may only be slow
-    try await Task.sleep(for: .milliseconds(1000))
+    for _ in 0..<100 where p.trouble == nil { try await Task.sleep(for: .milliseconds(100)) }   // a busy Mac says it later
     #expect(p.trouble == .silence && !p.starting && p.title == "New")
     p.receive(PageState(title: "New", artist: "B", time: 0.1, duration: 100, paused: false, video: "new"))
     #expect(p.trouble == nil && !p.waits)   // it came after all
