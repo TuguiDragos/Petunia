@@ -329,6 +329,23 @@ private func shelves(_ count: Int, _ name: String) -> [CatalogSection] {
     #expect(list.page?.count == 74)
 }
 
+@MainActor @Test func theRestOfAListComesOnce() {
+    let p = player()
+    p.mode = .library
+    p.loadLibrary()
+    let list = p.libraryPages[.all]!, opened = list.call
+    var first = page(75), rest = page(50); (first.next, rest.next) = (["rest"], ["end"])
+    p.receive(page: first, for: opened)
+    p.loadMore(list)
+    let slow = list.call
+    #expect(slow != opened)   // the 15 seconds of the page do not end this request
+    list.loading = false; p.loadMore(list)   // there was no answer in time, so it asks again
+    p.receive(more: rest, toLast: true, for: slow); p.receive(more: rest, toLast: true, for: list.call)
+    #expect(list.page?.count == 125 && list.page?.next == ["end"] && !list.loading)
+    p.loadMore(list); p.receive(more: nil, toLast: false, for: list.call)
+    #expect(list.loading && list.page?.count == 125)   // without a connection it waits before it asks again
+}
+
 @MainActor @Test func anotherOrderKeepsThePageAroundIt() {
     let p = player()
     p.mode = .library

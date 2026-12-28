@@ -834,16 +834,20 @@ func clock(_ seconds: Double) -> String {
         stale = false; ready = true
         askQuality(); light(lit); showClip()
         if volume < 1 { engine?.send("volume", volume) }   // set while the page was not there
-        for w in waiting { engine?.send(w.name, w.a, w.b) }
+        for w in waiting where w.name == "start" || entry(w.a) != nil { engine?.send(w.name, w.a, w.b) }   // not the ones that were asked again
         waiting = []
     }
     private func visit(_ e: CatalogEntry, _ address: String? = nil) {
         e.turn += 1; e.loading = true
+        ask("visit", e.call, address ?? e.address)
+        wait(for: e)
+    }
+    /// When the time is over, the list can ask again.
+    private func wait(for e: CatalogEntry, _ seconds: Double = 15) {
         let call = e.call
-        ask("visit", call, address ?? e.address)
         Task {
-            try? await Task.sleep(for: .seconds(15))
-            if e.call == call { settle(e) }
+            try? await Task.sleep(for: .seconds(seconds))
+            if e.call == call, e.loading { settle(e) }
         }
     }
     /// New results show up only now. If there was no answer, the page says so.
@@ -868,7 +872,9 @@ func clock(_ seconds: Double) -> String {
     }
     func receive(more: CatalogPage?, toLast: Bool, for call: String) {
         guard let e = entry(call) else { return }
-        if var more { more.remove(deleted); e.page?.add(more, toLast: toLast) }
+        guard var more, e.page != nil else { return wait(for: e, 3) }   // without a connection, the answer comes at once
+        more.remove(deleted)
+        e.page?.add(more, toLast: toLast)
         e.loading = false
     }
 
@@ -974,8 +980,9 @@ func clock(_ seconds: Double) -> String {
     }
     func loadMore(_ e: CatalogEntry) {
         guard !e.loading, let next = e.page?.next.first else { return }
-        e.loading = true
+        e.turn += 1; e.loading = true   // a turn of its own, or the same songs could be added twice
         ask("more", e.call, next)
+        wait(for: e)
     }
 
     func toggleQueue() { showQueue.toggle(); refreshQueue() }
