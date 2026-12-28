@@ -57,9 +57,15 @@ import WebKit
         await check(.moods) { guard tiles.count > 10 else { return false }; return await !self.engine.covers(of: tiles[0].open).isEmpty }
         seen[.moods] = await names(of: genres)
 
-        if let next = found?.chips.dropFirst().first, let long = await visit(next.open), !long.sections.isEmpty {
+        // The filters change places, and some find only a few results. One long list is enough.
+        var opened = false, rest: String?
+        for chip in found?.chips ?? [] where rest == nil {
+            guard let list = await visit(chip.open), !list.sections.isEmpty else { continue }
+            (opened, rest) = (true, list.next.first)
+        }
+        if opened {
             await check(.more) {
-                guard let rest = long.next.first else { return false }
+                guard let rest else { return false }
                 self.engine.send("more", "rest", rest)
                 return await self.until(20) { self.answered.contains("rest") } && self.continued.contains("rest") && self.pages["rest"]?.sections.isEmpty == false   // the same list, and not something else
             }
