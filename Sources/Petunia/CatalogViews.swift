@@ -824,8 +824,8 @@ struct TrackRow: View {
     let list: Namespace.ID
     @State private var hover = false
     var body: some View {
-        let now = !item.video.isEmpty && item.video == player.current, playing = player.isPlaying && player.picked.isEmpty
-        Button { item.play.isEmpty ? player.open(item) : player.start(item) } label: {
+        let now = player.plays(item), playing = player.isPlaying && player.picked.isEmpty
+        Button { item.play.isEmpty ? player.open(item) : player.press(item) } label: {
             HStack(spacing: 14) {
                 ZStack {
                     if let number {
@@ -865,8 +865,8 @@ struct EpisodeRow: View {
     let list: Namespace.ID
     @State private var hover = false
     var body: some View {
-        let now = !item.video.isEmpty && item.video == player.current, playing = player.isPlaying && player.picked.isEmpty
-        Button { player.start(item) } label: {
+        let now = player.plays(item), playing = player.isPlaying && player.picked.isEmpty
+        Button { player.press(item) } label: {
             HStack(spacing: 18) {
                 RowArt(item: item, size: CGSize(width: 142, height: 80), radius: 10, now: now, playing: playing, hover: hover, light: light)
                     .overlay(alignment: .bottom) {

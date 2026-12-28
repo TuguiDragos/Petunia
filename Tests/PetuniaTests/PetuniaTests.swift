@@ -366,6 +366,25 @@ private func shelves(_ count: Int, _ name: String) -> [CatalogSection] {
     #expect(album.key == "MPREb_1")
 }
 
+@MainActor @Test func aClickOnTheRowThatPlaysTakesAPause() {
+    let p = player()
+    func song(_ id: String) -> CatalogItem { var i = CatalogItem(id: 0, title: "Song \(id)"); (i.video, i.play, i.artist) = (id, "{}", "A"); return i }
+    p.press(song("a")); p.press(song("a"))   // a double click only starts it
+    #expect(p.picked == "a")
+    p.receive(PageState(title: "Song a", artist: "A", time: 5, duration: 100, paused: false, video: "a"))
+    #expect(p.isPlaying && p.picked.isEmpty)
+    p.press(song("a"))
+    #expect(!p.isPlaying && p.picked.isEmpty && p.elapsed >= 5)
+    p.press(song("a"))
+    #expect(p.isPlaying)
+    p.press(song("b"))
+    #expect(p.picked == "b" && p.plays(song("b")) && !p.plays(song("a")))
+    p.receive(PageState(title: "Song c", artist: "A", time: 5, duration: 100, paused: false, video: "clip of c", origin: ["c", "LM"]))   // with Premium
+    #expect(p.plays(song("c")) && !p.plays(song("b")))
+    p.press(song("c"))
+    #expect(!p.isPlaying && p.picked.isEmpty)
+}
+
 @MainActor @Test func anotherOrderKeepsThePageAroundIt() {
     let p = player()
     p.mode = .library

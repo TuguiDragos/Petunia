@@ -365,6 +365,7 @@ func clock(_ seconds: Double) -> String {
         if !s.ad, shownLines != s.shown { shownLines = s.shown }
         pictured = s.aspect > 0
         if !starting, s.origin.count == 2 { origin = s.origin }
+        if !s.ad, let id = s.origin.first, listed != id { listed = id }
         if s.aspect > 0, !s.ad, abs(videoAspect - s.aspect) > 0.01 { animated(.smooth) { videoAspect = s.aspect } }
         if abs(volume - s.volume) > 0.005 { volume = s.volume }
         if s.duration == 0, s.title + "\n" + s.artist == trackKey { s.duration = duration }   // while a clip loads again, its length is not known
@@ -630,7 +631,7 @@ func clock(_ seconds: Double) -> String {
         stale = true; ready = false; waiting = []; starting = false; arrivals += 1
         if mode.isStage { mode = .discover }
         loading?.cancel()
-        (title, artist, trackKey, artURL, videoID, searched, origin) = ("", "", "", "", "", "", [])
+        (title, artist, trackKey, artURL, videoID, listed, searched, origin) = ("", "", "", "", "", "", "", [])
         (duration, elapsed, position, isPlaying, isAd, hasVideo) = (0, 0, 0, false, false, false)
         (stacks, results, genres, profile, libraryTab, libraryPages, queue, showQueue, hasLyrics, hasSynced) = ([:], nil, nil, nil, .all, [:], [], false, false, false)
         (searching, fresh, answered, old, avatarURL) = (nil, nil, false, false, ""); shelves = []; moreShelves = true; opened = false; clipKnown = false; kept = nil; carded = false; lyrics = []; lyricsState = .idle; signedIn = nil; avatar = nil; art = .empty; palette = .idle
@@ -722,6 +723,11 @@ func clock(_ seconds: Double) -> String {
     }
     func retry() { isPlaying = true; loadPage() }   // the same song, on a new page
     private func begin(_ item: CatalogItem) { start(item.play); if !item.play.isEmpty { mark(item.video) } }
+    /// A click on a row. The song that plays does not start again. It takes a pause, as in Up Next.
+    func press(_ item: CatalogItem) {
+        guard hasTrack, plays(item) else { return start(item) }
+        if picked.isEmpty, !isAd { toggle() }
+    }
     /// A song shows at once, before YouTube starts it. In an album, its cover and its artist are those of the page.
     func start(_ item: CatalogItem) {
         together {
@@ -735,6 +741,9 @@ func clock(_ seconds: Double) -> String {
     /// The song just picked, so that its row answers right away.
     private(set) var picked = ""
     var current: String { picked.isEmpty ? videoID : picked }
+    /// The ID that the lists have for the song. With Premium its clip can play, which has another one.
+    private var listed = ""
+    func plays(_ item: CatalogItem) -> Bool { !item.video.isEmpty && (item.video == current || picked.isEmpty && item.video == listed) }
     var inQueue: String? {
         let marked = queue.first(where: \.item.selected), same = queue.filter { $0.item.video == current && !current.isEmpty }
         if isAd, picked.isEmpty, let marked { return marked.id }   // the song that comes after the ad
