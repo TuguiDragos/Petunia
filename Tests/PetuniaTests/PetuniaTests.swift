@@ -346,6 +346,26 @@ private func shelves(_ count: Int, _ name: String) -> [CatalogSection] {
     #expect(list.loading && list.page?.count == 125)   // without a connection it waits before it asks again
 }
 
+@MainActor @Test func searchShowsEverySongOnce() {
+    func songs(_ ids: String, next: String) -> CatalogPage {
+        CatalogPage(sections: [CatalogSection(id: 0, title: "", style: .tracks, items: ids.enumerated().map { var i = CatalogItem(id: $0, title: "Song"); i.video = String($1); return i })], next: [next])
+    }
+    for (address, shown, last) in [(Endpoint.search("a"), "abcd", []), (Endpoint.browse("VLa"), "abcbddab", ["4"])] {   // a playlist can have a song twice
+        let p = player()
+        var link = CatalogItem(id: 0, title: "List"); link.open = address
+        p.mode = .search; p.open(link)
+        let list = p.top!
+        p.receive(page: songs("abc", next: "2"), for: list.call)
+        p.loadMore(list); p.receive(more: songs("bdd", next: "3"), toLast: true, for: list.call)
+        #expect(list.page?.next == ["3"])
+        p.loadMore(list); p.receive(more: songs("ab", next: "4"), toLast: true, for: list.call)
+        #expect(list.page?.sections[0].items.map(\.video).joined() == shown && list.page?.next == last)
+        #expect(Set(list.page!.sections[0].items.map(\.id)).count == shown.count)
+    }
+    var album = CatalogItem(id: 0, title: "Album"); album.open = #"{"clickTrackingParams":"new","browseEndpoint":{"browseId":"MPREb_1","params":"x"}}"#
+    #expect(album.key == "MPREb_1")
+}
+
 @MainActor @Test func anotherOrderKeepsThePageAroundIt() {
     let p = player()
     p.mode = .library

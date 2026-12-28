@@ -27,6 +27,11 @@ struct CatalogItem: Identifiable, Hashable, Codable, Sendable {
         (about, played) = (s(.about), (try? c.decodeIfPresent(Double.self, forKey: .played)) ?? 0)
     }
     init(id: Int, title: String, art: String = "", round: Bool = false) { (self.id, self.title, self.art, self.round) = (id, title, art, round) }
+    /// The song, or the page that it opens. The rest of an address is new in every answer.
+    var key: String {
+        guard video.isEmpty, let id = open.range(of: #""browseId":""#) else { return video }
+        return String(open[id.upperBound...].prefix { $0 != "\"" })
+    }
     /// The color comes as one ARGB number.
     var tint: Color? { color == 0 ? nil : RGB(hex: UInt32(truncatingIfNeeded: Int64(color)) & 0xFFFFFF).color }
 }
@@ -63,6 +68,12 @@ struct CatalogPage: Hashable, Decodable, Sendable {
         }
     }
     mutating func remove(_ playlists: Set<String>) { for s in sections.indices { sections[s].items.removeAll { playlists.contains($0.own) } } }
+    /// For Search, which sends some results again. A playlist can really have a song twice.
+    mutating func leaveOut(_ old: CatalogPage) {
+        var seen = Set(old.sections.flatMap(\.items).map(\.key))
+        for s in sections.indices { sections[s].items.removeAll { !$0.key.isEmpty && !seen.insert($0.key).inserted } }
+        if sections.allSatisfy(\.items.isEmpty) { next = [] }   // nothing new comes any more
+    }
     /// True when the first part of a page is still the same, so the rest does not have to be read again.
     func begins(with p: CatalogPage) -> Bool {
         func names(_ s: CatalogSection) -> [String] { s.items.map { "\($0.title) \($0.subtitle)" } }

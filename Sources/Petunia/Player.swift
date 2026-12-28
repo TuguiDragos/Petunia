@@ -872,8 +872,9 @@ func clock(_ seconds: Double) -> String {
     }
     func receive(more: CatalogPage?, toLast: Bool, for call: String) {
         guard let e = entry(call) else { return }
-        guard var more, e.page != nil else { return wait(for: e, 3) }   // without a connection, the answer comes at once
+        guard var more, let page = e.page else { return wait(for: e, 3) }   // without a connection, the answer comes at once
         more.remove(deleted)
+        if e.address.contains("searchEndpoint") { more.leaveOut(page) }
         e.page?.add(more, toLast: toLast)
         e.loading = false
     }
