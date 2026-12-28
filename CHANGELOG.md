@@ -2,6 +2,32 @@
 
 Every release of Petunia, newest first.
 
+## 1.1.2 (not released yet)
+
+Long lists go on to their end, and nothing jumps when you click in them.
+
+### Better
+
+- When you leave a list for another page and come back, it is where you left it. Before, it went back to its top.
+- A click on the song that plays pauses it, as in Up Next. Before, the song started again.
+
+### Fixed
+
+- In Search, a list stopped after its first 20 results, and covers from Discover came after them. Now it goes on to its end, and shows every result only once.
+- In Up Next, the rows jumped when you picked a song.
+- With YouTube Premium, the row of a song did not light up while its video played.
+- In a long list, the same songs could be added twice.
+- Without a connection, a list asked YouTube Music again and again, without a break.
+
+### In numbers
+
+1.1.1 played on my MacBook Air through one night, measured once:
+
+- It played for 17 hours and 47 minutes, about 328 songs, without freezing and without a gap longer than 9 minutes.
+- It used about 1 GB of memory in all. The page of YouTube Music took 644 MB of it, below its peak of 816 MB, so it does not keep growing.
+- It used 10% of one processor core on average.
+- The processor needed about 0.45 Wh for it, less than 1% of a full battery.
+
 ## 1.1.1 (December 27, 2026)
 
 Petunia now tells you why a song does not play. Before, it only showed that it was loading, and never stopped.
