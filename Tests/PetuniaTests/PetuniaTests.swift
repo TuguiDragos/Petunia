@@ -1,6 +1,7 @@
 import AppKit
 import JavaScriptCore
 import simd
+import SwiftUI
 import Testing
 @testable import Petunia
 
@@ -383,6 +384,45 @@ private func shelves(_ count: Int, _ name: String) -> [CatalogSection] {
     #expect(p.plays(song("c")) && !p.plays(song("b")))
     p.press(song("c"))
     #expect(!p.isPlaying && p.picked.isEmpty)
+}
+
+/// A page that you can leave and come back to.
+@MainActor @Observable private final class Door { var open = true }
+private struct Room: View {
+    let door: Door, list: CatalogEntry
+    var body: some View { ZStack { if door.open { PageBody(entry: list, top: 20) } }.frame(width: 500, height: 200) }
+}
+@MainActor @Test func aListGoesOnFromWhereYouWere() async throws {
+    let p = player(), door = Door()
+    p.mode = .library
+    p.loadLibrary()
+    let list = p.libraryPages[.all]!
+    p.receive(page: page(300), for: list.call)
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 200), styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: Room(door: door, list: list).environment(p))
+    defer { window.close() }
+    func scroll() -> NSScrollView? {
+        func all(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(all) }
+        return all(window.contentView!).first { ($0.documentView?.frame.height ?? 0) > 5000 }
+    }
+    func until(_ done: () -> Bool) async -> Bool {
+        for _ in 0..<250 { window.contentView?.layoutSubtreeIfNeeded(); if done() { return true }; try? await Task.sleep(for: .milliseconds(20)) }
+        return false
+    }
+    func settle() async { for _ in 0..<20 { window.contentView?.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(20)) } }
+    for _ in 0..<8 where list.places.values.first != 3000 {   // a slow Mac may need more than one try
+        door.open = true
+        try #require(await until { scroll() != nil })
+        await settle()
+        if let s = scroll() { s.contentView.scroll(to: NSPoint(x: 0, y: 3000)); s.reflectScrolledClipView(s.contentView) }
+        await settle()
+        door.open = false   // to another page
+        try #require(await until { scroll() == nil })
+    }
+    #expect(list.places.values.first == 3000)
+    door.open = true
+    #expect(await until { abs((scroll()?.contentView.bounds.origin.y ?? 0) - 3000) < 2 })
 }
 
 @MainActor @Test func anotherOrderKeepsThePageAroundIt() {

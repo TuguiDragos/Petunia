@@ -129,6 +129,9 @@ enum LibraryTab: String, CaseIterable, Identifiable {
     var filter: String?
     var address: String { filter ?? endpoint }
     @ObservationIgnored var sorting: String?
+    /// How far down you were. Every filter and order has a place of its own.
+    @ObservationIgnored var places: [String: Double] = [:]
+    var spot: String { address + (page?.sort?.title ?? "") }
     /// Tells the latest answer from older ones.
     @ObservationIgnored var turn = 0
     var call: String { "\(id) \(turn)" }

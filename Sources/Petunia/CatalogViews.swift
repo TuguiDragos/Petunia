@@ -551,10 +551,13 @@ struct PageBody: View {
     var empty = EmptyNote("Nothing here yet")
     @State private var ending = false
     @State private var width = 0.0
+    @State private var position = ScrollPosition()
+    @State private var down = Down()
+    private final class Down { var y = 0.0 }   // a class, so nothing is drawn again while you scroll
     private var bottom: CGFloat { docked ? 200 : 50 }
 
     var body: some View {
-        let palette = palette ?? player.palette
+        let palette = palette ?? player.palette, spot = entry.spot
         // The cover and the name are already known from what was clicked, so they show before the rest.
         if let page = entry.page ?? (entry.loading && entry.header?.art.isEmpty == false ? CatalogPage() : nil) {
             let list = isList(page), side = margin + NSScroller.lane / 2, taken = list && player.queueTakesRoom ? Dock.queue : 0
@@ -573,6 +576,11 @@ struct PageBody: View {
             .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY < $0.containerSize.height * 2 } action: { ending = $1 }
             .onChange(of: ending && !entry.loading ? page.next.first : nil, initial: true) { if $1 != nil { player.loadMore(entry) } }
             .animation(.smooth(duration: 0.25), value: entry.page == nil)
+            // A page is made again when you come back to it. It goes on from where you were.
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: Double.self) { $0.visibleRect.minY } action: { down.y = $1 }
+            .onAppear { position.scrollTo(y: entry.places[spot] ?? 0) }
+            .onDisappear { entry.places[spot] = down.y }
             .id(entry.address)
             .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
             .mask {
