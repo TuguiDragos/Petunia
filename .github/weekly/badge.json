@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "label": "Needs a fix",
+  "label": "Works",
   "message": "Checked December 28, 2026",
   "labelColor": "201F1D",
   "color": "3A3733",
-  "logoSvg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#FF9B8F' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='8.8'/><path d='M12 7.5v5.5M12 16.4v.1'/></svg>"
+  "logoSvg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#9BD89B' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='8.8'/><path d='m8 12.4 2.8 2.8 5.4-6'/></svg>"
 }
