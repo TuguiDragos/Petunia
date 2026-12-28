@@ -264,8 +264,9 @@ enum Bridge {
       // Then those songs join the list.
       const gather = () => {
         const q = queue(), r = q?.autoplay !== false && q?.automixItems?.length ? current() : null, list = r?.both[0].navigationEndpoint?.watchEndpoint?.playlistId ?? '';
-        if (r && (!list || list.startsWith('RDAM'))) memory().dispatch({ type: 'SHIFT_AUTOPLAY_ITEMS', payload: q.automixItems });
+        if (r && (!list || list.startsWith('RDAM'))) join();
       };
+      const join = () => memory().dispatch({ type: 'SHIFT_AUTOPLAY_ITEMS', payload: queue().automixItems });
       // The two versions of the song that plays, and which parts of one match the other.
       const versions = () => {
         const r = current(), id = song(), second = r?.item.playlistPanelVideoWrapperRenderer?.counterpart?.[0];
@@ -604,10 +605,13 @@ enum Bridge {
       // Starts something without loading the page again, so the music does not stop.
       const go = endpoint => { const a = $('ytmusic-nav-bar a.yt-simple-endpoint'); if (!a) return; const old = a.data; a.data = endpoint; a.click(); a.data = old; };
 
-      // Up to 60 songs, with the one that plays among them.
+      // The songs around the one that plays. The first one stays, or a click would move every row.
+      let head = { at: 0, id: '' };
       const sendQueue = () => {
-        const all = rows(), now = here(all), from = Math.max(0, now - 30);
-        post({ kind: 'queue', items: all.slice(from, from + 60).map(({ data }, n) => ({
+        const all = rows(), now = here(all), id = n => all[n]?.both[0].videoId ?? '';
+        if (id(head.at) !== head.id || now < head.at + Math.min(head.at, 8) || now > head.at + 200) { const at = now > 100 ? now - 60 : 0; head = { at, id: id(at) }; }
+        const from = head.at;
+        post({ kind: 'queue', items: all.slice(from, Math.max(from + 60, now + 31)).map(({ data }, n) => ({
           id: from + n, title: text(data.title), subtitle: text(data.shortBylineText ?? data.longBylineText), art: biggest(data.thumbnail?.thumbnails), length: text(data.lengthText),
           video: data.videoId ?? '', play: String(from + n), selected: from + n === now })) });
       };
@@ -666,9 +670,9 @@ enum Bridge {
         look((await r.json()).contents);
         return [...found];
       };
-      // The list as the code of YouTube knows it. The songs that it adds after the list are opened like a link.
+      // The list as YouTube knows it. Songs added after it join it first, or the one you pick would move.
       const own = () => [$('ytmusic-app'), $('ytmusic-player-bar')].flatMap(e => [e, e?.polymerController, e?.inst]).find(e => e?.queue?.selectQueueItem)?.queue;
-      const pick = r => own()?.getItems().includes(r.item) ? own().selectQueueItem(r.item) : go(r.data.navigationEndpoint);
+      const pick = r => { if (queue()?.automixItems?.includes(r.item)) join(); own()?.getItems().includes(r.item) ? own().selectQueueItem(r.item) : go(r.data.navigationEndpoint); };
       // The button of YouTube asks for another list and stops the song. This mixes the list that is here.
       const mix = () => {
         gather();

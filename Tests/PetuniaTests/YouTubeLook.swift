@@ -82,6 +82,14 @@ import WebKit
         guard cannot[.song] == nil else { return }
         await check(.clip) { await self.until(20) { self.state.aspect > 0 && self.state.hasVideo } }
         await check(.queue) { await self.until(20) { self.queue.count > 5 && self.queue.first(where: \.selected)?.video == self.state.video } }
+        await check(.queue) {   // a click on a row moves nothing
+            let old = self.queue
+            guard old.count > 8, let row = old.last(where: { $0.id == old[0].id + 5 }) else { return false }
+            self.engine.send("playQueue", row.id)
+            guard await self.music({ runs() && self.state.video == row.video }) else { return false }
+            self.engine.send("queue"); try? await Task.sleep(for: .seconds(1))
+            return self.queue.prefix(old.count).map(\.video) == old.map(\.video)
+        }
         seen[.song] = await player()
         await check(.quality) {   // the clip loads again, and goes on from the same second
             let from = self.state.time, other = self.state.lines.last { $0 != self.state.shown && $0 >= 360 } ?? 360
